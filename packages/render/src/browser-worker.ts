@@ -1,4 +1,6 @@
 /** Runs inside a Web Worker. Text is measured with the visitor's own fonts. */
+import { linkC4, useShippedC4 } from "@diagramdesk/puml";
+import { offerLibraries, type Library } from "./library.ts";
 import { MiniDocument, MiniSerializer, type MeasureText } from "./mini-dom.ts";
 
 const context = new OffscreenCanvas(1, 1).getContext("2d")!;
@@ -24,6 +26,8 @@ scope.window = globalThis;
 scope.document = new MiniDocument(measure);
 scope.XMLSerializer = MiniSerializer;
 
+offerLibraries(scope, async () => ((await import("../vendor/c4/library.json" as string)) as { default: Library }).default);
+
 await import("@plantuml/core/themes.js" as string);
 const { renderToString } = (await import("@plantuml/core" as string)) as {
   renderToString(
@@ -37,8 +41,8 @@ const { renderToString } = (await import("@plantuml/core" as string)) as {
 addEventListener("message", (event: MessageEvent<{ id: number; source: string; dark: boolean }>) => {
   const { id, source, dark } = event.data;
   renderToString(
-    source.split(/\r\n|\r|\n/),
-    (svg) => postMessage({ id, svg }),
+    useShippedC4(source).split(/\r\n|\r|\n/),
+    (svg) => postMessage({ id, svg: linkC4(svg, source) }),
     (error) => postMessage({ id, error: String(error) }),
     { dark },
   );

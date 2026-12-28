@@ -1,3 +1,4 @@
+import { arrowEnds, arrowText, readCall } from "./c4.ts";
 import type { DiagramType } from "./detect.ts";
 import { codeLines, readDeclaration, scanLine, type Name } from "./scan.ts";
 
@@ -67,6 +68,9 @@ export function renamePart(source: string, type: DiagramType, qualified: string,
     return { source: lines.join("\n"), line: declared.line };
   }
   if (text === id) return { source, line: declared?.line ?? 0 };
+  if (type === "c4" && !declared && !plainName.test(text)) {
+    return refuse(`Only an arrow mentions this. Give it a line first, such as System(${id}, "Name").`);
+  }
   if (findId(lines, type, text) === text) return refuse(`There is already something called "${text}".`);
 
   // A plain name cannot hold spaces. Show the new text and keep the short name
@@ -105,6 +109,8 @@ export function arrowLabel(source: string, type: DiagramType, line: number): str
   if (reply) return reply[1]!;
   const { labelAt, hasArrow } = scanLine(text, type);
   if (!hasArrow) return null;
+  const call = type === "c4" ? readCall(text) : null;
+  if (call) return call.kind === "arrow" ? (arrowText(call)?.text ?? "") : null;
   return labelAt === null ? "" : text.slice(labelAt + 1).trim();
 }
 
@@ -116,6 +122,12 @@ export function setArrowLabel(source: string, type: DiagramType, line: number, n
   const reply = type === "sequence" && /^\s*return\b/i.exec(old);
   if (reply) {
     lines[line] = text ? `${reply[0]} ${text}` : reply[0];
+  } else if (type === "c4" && readCall(old)) {
+    if (text.includes('"')) return refuse("A label in a C4 drawing cannot contain quotes.");
+    const call = readCall(old)!;
+    const label = arrowText(call);
+    const end = arrowEnds(call).at(-1)!.end;
+    lines[line] = label ? splice(old, label, quote(text)) : `${old.slice(0, end)}, ${quote(text)}${old.slice(end)}`;
   } else {
     const { labelAt } = scanLine(old, type);
     const start = (labelAt === null ? old : old.slice(0, labelAt)).trimEnd();
@@ -152,6 +164,10 @@ const arrows: Record<DiagramType, ArrowKind[]> = {
     { label: "One to one", code: "||--||" },
     { label: "Many to many", code: "}o--o{" },
   ],
+  c4: [
+    { label: "One way", code: "Rel" },
+    { label: "Both ways", code: "BiRel" },
+  ],
   activity: [],
   mindmap: [],
   other: [plainArrow],
@@ -186,7 +202,7 @@ export function connectParts(source: string, type: DiagramType, from: string, to
   const end = reference(lines, type, to);
   if (!start || !end) return refuse("One of these is made by the code around it. Connect them in the code.");
   const at = endOf(lines);
-  lines.splice(at, 0, `${start} ${arrow} ${end}`);
+  lines.splice(at, 0, type === "c4" ? `${arrow}(${start}, ${end}, "")` : `${start} ${arrow} ${end}`);
   return { source: lines.join("\n"), line: at };
 }
 

@@ -255,6 +255,8 @@ export function useSheetEditing(
   }
 
   function select(ref: PartRef | null, options: { rename?: boolean; keyboard?: boolean } = {}) {
+    // A choice made by hand comes before what an earlier edit was about to select.
+    next.current = null;
     setByKeyboard(Boolean(options.keyboard));
     setSelected(ref);
     setMode(ref && options.rename ? { kind: "rename" } : null);

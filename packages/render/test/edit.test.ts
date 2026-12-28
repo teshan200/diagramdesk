@@ -4,6 +4,7 @@ import {
   renamePart, setArrowLabel, starters, type EditResult,
 } from "../../puml/src/index.ts";
 import { ServerRenderer } from "../src/server.ts";
+import { wordsOn } from "./shapes.ts";
 
 const renderer = new ServerRenderer();
 afterAll(() => renderer.close());
@@ -31,7 +32,7 @@ describe.each(linked.map((starter) => [starter.type, starter.source] as const))(
     for (const name of before.names) {
       for (const text of ["Zebra", "Blue zebra 2"]) {
         const after = await draw(done(renamePart(source, type, name, text)).source);
-        expect(after.svg).toContain(`>${text}<`);
+        expect(wordsOn(after.svg)).toContain(text);
         expect([after.names.length, after.arrows], `${name} to ${text}`).toEqual([before.names.length, before.arrows]);
       }
     }
@@ -43,7 +44,7 @@ describe.each(linked.map((starter) => [starter.type, starter.source] as const))(
       const after = await draw(result.source);
       expect([after.names, after.arrows]).toEqual([before.names, before.arrows + 1]);
       const labelled = done(setArrowLabel(result.source, type, result.line, "new label"));
-      expect((await draw(labelled.source)).svg).toContain(">new label<");
+      expect(wordsOn((await draw(labelled.source)).svg)).toContain("new label");
     }
   });
 });

@@ -1,3 +1,4 @@
+import { c4Level, type C4Level } from "./c4.ts";
 import { detectType, type DiagramType } from "./detect.ts";
 import { arrowsFor } from "./edit.ts";
 import { codeLines, readDeclaration, scanLine } from "./scan.ts";
@@ -105,9 +106,36 @@ const starts: Record<DiagramType, Suggestion[]> = {
     direction,
   ],
   er: [body("entity", "Table"), word("note", "Note"), direction],
+  c4: [],
   mindmap: [],
   other: [],
 };
+
+const call = (text: string, detail: string, rest = ', ""') => block(text, detail, `${text}(^${rest})`);
+/** A C4 sheet only knows the parts of the file it includes. */
+function c4Words(level: C4Level): Suggestion[] {
+  const kinds = (name: string, what: string) => [
+    call(name, what),
+    call(`${name}Db`, `${what}, drawn as a cylinder`),
+    call(`${name}Queue`, `${what}, drawn as a queue`),
+    call(`${name}_Ext`, `${what} of someone else`),
+  ];
+  return [
+    call("Rel", "Arrow with a label", ', , ""'),
+    call("BiRel", "Arrow both ways", ', , ""'),
+    call("Person", "Person"),
+    call("Person_Ext", "Person from outside"),
+    ...kinds("System", "System"),
+    ...(level === "context" ? [] : kinds("Container", "App or store in a system")),
+    ...(level === "component" ? kinds("Component", "Part of a container") : []),
+    ...(level === "deployment" ? [block("Deployment_Node", "Server or device", 'Deployment_Node(^, "") {\n}')] : []),
+    block("System_Boundary", "Border around parts", 'System_Boundary(^, "") {\n}'),
+    word("note", "Note"),
+    { text: "LAYOUT_LEFT_RIGHT()", detail: "Lay out sideways" },
+    { text: "SHOW_LEGEND()", detail: "Explain the colours" },
+  ];
+}
+const c4Files = ["Context", "Container", "Component", "Deployment", "Dynamic", "Sequence"].map((name) => ({ text: `!include <C4/C4_${name}>`, detail: "C4 diagram" }));
 /** An empty sheet could become anything, so offer the words that decide its kind. */
 const anything: Suggestion[] = [
   ...starts.sequence.slice(0, 2),
@@ -218,7 +246,7 @@ export function suggest(source: string, line: number, column: number, asked = fa
 
   const code = codeLines(lines.with(line, ""));
   if (!code[line] || /^\s*['*+]/.test(typed)) return null;
-  if (/^\s*!\w*$/.test(typed)) return choose(/(!\w*)$/, [word("!theme", "Ready-made look")]);
+  if (/^\s*!\w*$/.test(typed)) return choose(/(!\w*)$/, [word("!theme", "Ready-made look"), ...c4Files]);
   if (/^\s*!theme\s+[\w-]*$/.test(typed)) return choose(/([\w-]*)$/, themes.map((name) => ({ text: name })));
   if (kind && kind !== "uml") return null;
 
@@ -243,6 +271,12 @@ export function suggest(source: string, line: number, column: number, asked = fa
   }
 
   const parts = partsIn(lines, code, type, line);
+  if (type === "c4") {
+    // The first two places of an arrow hold names. The rest is up to the writer.
+    const place = /^\s*(?:(?:Bi)?Rel|Lay)\w*\(\s*(?:[\p{L}\p{N}_]+\s*,\s*)?([\p{L}\p{N}_]*)$/u.exec(typed);
+    if (place) return answer(typed.length - place[1]!.length, matching(parts, place[1]!, (part) => [part.id, part.label]).map((part) => ({ text: part.raw, detail: part.label ?? undefined })));
+    return /^\s*\w*$/.test(typed) ? atStart() : null;
+  }
   const hold: Suggestion[] = type === "state" ? [{ text: "[*]", detail: "Start or end" }] : [];
   const names = (from: number, extra: Suggestion[] = []) => {
     // `[Rain`, `(Return a` and `"Web` are names that are not closed yet.
@@ -301,10 +335,10 @@ export function suggest(source: string, line: number, column: number, asked = fa
       others.filter((other) => opens.test(other)).length > others.filter((other) => closes.test(other)).length ||
       others.slice(0, line).filter((other) => opens.test(other)).length > others.slice(0, line).filter((other) => closes.test(other)).length;
     const extra = (inside[type] ?? []).filter(isOpen).map(([option]) => option);
-    const words = detected === "other" ? anything : [...extra, ...starts[type], ...common];
+    const words = detected === "other" ? anything : [...extra, ...(type === "c4" ? c4Words(c4Level(others.join("\n"))) : starts[type]), ...common];
     const wanted = word.toLowerCase();
-    const fitting = words.filter((option) => option.text.startsWith(wanted));
-    if (type === "activity") return answer(start, fitting);
+    const fitting = words.filter((option) => option.text.toLowerCase().startsWith(wanted));
+    if (type === "activity" || type === "c4") return answer(start, fitting);
     const named = names(start);
     if (named === null && !asked && parts.some((part) => part.raw === word)) return null;
     return answer(start, [...(named?.options ?? []), ...fitting]);

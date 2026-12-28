@@ -38,5 +38,5 @@ test("an ordinary drawing is not a problem", () => {
 });
 
 test("every type with a starter offers something to insert", () => {
-  for (const { type } of starters) expect(insertsFor(type).length).toBeGreaterThan(0);
+  for (const { type, source } of starters) expect(insertsFor(type, source).length).toBeGreaterThan(0);
 });

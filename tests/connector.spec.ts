@@ -168,6 +168,18 @@ test("the drawing works inside a chat that blocks everything outside", async ({ 
   await expect.poll(async () => JSON.stringify(await heard("ui/update-model-context"))).toContain("class Hound");
   await view.getByRole("button", { name: "Open in Diagram Desk" }).click();
   await expect.poll(async () => (await heard("ui/open-link"))[0]?.params.url).toBe(made.structuredContent.url);
+  // Icons that the drawing holds are shown. A picture from elsewhere is not.
+  const c4 = '@startuml\n!include <C4/C4_Context>\nPerson(ann, "Ann")\nSystem(shop, "<img:https://evil.example/x.png> Shop")\nRel(ann, shop, "Buys")\n@enduml';
+  const shop = await client.callTool({ name: "create_diagram", arguments: { name: "Shop", code: c4 } });
+  expect(shop.isError, JSON.stringify(shop.content)).toBeFalsy();
+  await chat.evaluate((params) => {
+    document.querySelector("iframe")!.contentWindow!.postMessage({ jsonrpc: "2.0", method: "ui/notifications/tool-result", params }, "*");
+  }, shop);
+  await expect(view.locator(".paper svg")).toContainText("Buys");
+  await expect(view.locator("svg image")).toHaveCount(1);
+  await expect(view.locator("svg image")).toHaveAttribute("href", /^data:image\/png/);
+  await view.getByText("Buys").click();
+  await expect(view.getByRole("status")).toContainText('Selected line 5: Rel(ann, shop, "Buys")');
   await check(chat, "drawing in a chat", chat.frames()[1]!);
   await chat.screenshot({ path: "test-results/chat-view.png" });
 });

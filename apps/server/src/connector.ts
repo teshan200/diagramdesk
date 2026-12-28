@@ -33,6 +33,7 @@ const notes: Record<string, string> = {
   component: "Square brackets make a component. database, cloud, node and queue make other shapes.",
   usecase: "Round brackets make a use case.",
   er: "|| is exactly one, |o is none or one, }o is none or many, }| is one or many.",
+  c4: "Start with !include <C4/C4_Context>, <C4/C4_Container>, <C4/C4_Component>, <C4/C4_Deployment> or <C4/C4_Dynamic>. Each part needs a short id and a name. Rel(from, to, label, technology) draws an arrow.",
   mindmap: "The number of stars sets the depth. Use @startmindmap and @endmindmap.",
 };
 
@@ -152,10 +153,10 @@ export function createConnector({ store, url, view, callsPerMinute, onSaved, app
       },
       limited(({ type }) => {
         const starter = starters.find((item) => item.type === type)!;
-        const parts = insertsFor(starter.type).map(({ label, lines }) => `${label}:\n${lines.join("\n")}`);
+        const parts = insertsFor(starter.type, starter.source).map(({ label, lines }) => `${label}:\n${lines.join("\n")}`);
         return say(
           `${typeNames[starter.type]} diagram. ${notes[type]}`,
-          "PlantUML decides where shapes go, so positions cannot be set. !include does not work here.",
+          "PlantUML decides where shapes go, so positions cannot be set. Only the C4 library can be included, no other files or addresses.",
           `\nExample:\n${starter.source}`,
           `Parts:\n${parts.join("\n\n")}`,
         );

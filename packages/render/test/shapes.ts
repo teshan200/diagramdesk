@@ -8,6 +8,8 @@ export function done<T extends object>(result: T | { refused: string }): T {
   if ("refused" in result) throw new Error(result.refused);
   return result;
 }
+/** Every word on the sheet. Long labels are split over several lines. */
+export const wordsOn = (svg: string) => [...svg.matchAll(/<text[^>]*>([^<]*)</g)].map((m) => m[1]).join(" ").replace(/\s+/g, " ");
 export async function draw(renderer: ServerRenderer, source: string) {
   const svg = await renderer.render(source);
   expect(findProblem(svg), source).toBeNull();

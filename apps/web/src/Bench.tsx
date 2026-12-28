@@ -1,4 +1,4 @@
-import { detectType, starters, typeNames } from "@diagramdesk/puml";
+import { detectType, starters, typeInText, typeNames } from "@diagramdesk/puml";
 import { useEffect, useRef, useState } from "react";
 import { CodeEditor, type CodeEditorHandle } from "./CodeEditor.tsx";
 import { Sheet, type SheetHandle } from "./Sheet.tsx";
@@ -95,7 +95,7 @@ export function Bench() {
             ref={sheet}
             inPage
             svg={svg}
-            label={`${name || "Untitled"}, ${typeNames[type].toLowerCase()} diagram`}
+            label={`${name || "Untitled"}, ${typeInText(type)} diagram`}
             stale={stale}
             status={stale ? "Showing the last drawing that worked" : null}
             activeLine={stale ? null : activeLine}

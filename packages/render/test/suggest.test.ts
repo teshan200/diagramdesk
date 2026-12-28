@@ -27,11 +27,11 @@ describe.each(starters.filter(({ type }) => type !== "mindmap").map((starter) =>
   test("every word at the start of a line gives code that draws", async () => {
     const name = /^(?:actor|participant|class|entity|\[)[ ]?"?([\w ]+)/m.exec(source)?.[1] ?? "Empty";
     const fills: Record<string, string> = {
-      skinparam: "shadowing true", activate: name, destroy: name, note: type === "sequence" ? `over ${name} : hi` : "as N9\nhi\nend note",
+      skinparam: "shadowing true", Rel: "owner, site, \"x\")'", BiRel: "owner, site, \"x\")'", activate: name, destroy: name, note: type === "sequence" ? `over ${name} : hi` : "as N9\nhi\nend note",
     };
     const shown = new Set(["left to right direction", "autonumber", "start", "stop", "end"]);
     const count = await draws(source, "", (option) => {
-      if (shown.has(option.text) || option.text.startsWith("hide")) return "";
+      if (shown.has(option.text) || option.text.startsWith("hide") || option.text.endsWith("()")) return "";
       if (option.text === "deactivate") return `${name}\n`;
       // A name on its own is the start of an arrow.
       if (!option.detail || !option.insert) return type === "state" ? " --> Zebra" : ` ${type === "er" ? "||--||" : "-->"} ${option.text === "[*]" ? "Zebra" : option.text}`;

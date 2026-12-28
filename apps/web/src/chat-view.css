@@ -56,8 +56,12 @@ body {
 :is(.is-changed, .is-picked) :is(rect, line, path, polygon, polyline, ellipse, circle) {
   stroke: var(--red) !important;
 }
-:is(.is-changed, .is-picked) text {
+/* White words stand on a dark shape, where red could not be read. */
+:is(.is-changed, .is-picked) text:not([fill="#FFFFFF" i]) {
   fill: var(--red) !important;
+}
+:is(.is-changed, .is-picked):has(> text[fill="#FFFFFF" i]) :is(rect, path) {
+  stroke-width: 4 !important;
 }
 .tools {
   position: absolute;

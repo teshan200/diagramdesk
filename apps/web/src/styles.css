@@ -494,7 +494,8 @@ button {
 }
 .cm-editor .cm-gutters {
   border: 0;
-  background: transparent;
+  /* Long lines slide under the numbers. */
+  background: var(--panel);
   color: var(--code-faint);
 }
 .cm-editor .cm-lineNumbers .cm-gutterElement {
@@ -709,7 +710,8 @@ button {
 .drawing .is-hovered :is(rect, line, path, polygon, polyline, ellipse, circle):not(.hit) {
   stroke: var(--guide) !important;
 }
-.drawing .is-hovered text {
+/* White words stand on a dark shape, where blue or red could not be read. */
+.drawing .is-hovered text:not([fill="#FFFFFF" i]) {
   fill: var(--guide) !important;
 }
 .drawing :is(.is-active, .is-changed) :is(rect, line, path, polygon, polyline, ellipse, circle):not(.hit) {
@@ -719,8 +721,15 @@ button {
 .drawing :is(.is-active, .is-changed):is(.message, .link) polygon {
   fill: var(--red) !important;
 }
-.drawing :is(.is-active, .is-changed) text {
+.drawing :is(.is-active, .is-changed) text:not([fill="#FFFFFF" i]) {
   fill: var(--red) !important;
+}
+.drawing :is(.is-active, .is-changed):has(> text[fill="#FFFFFF" i]) :is(rect, path):not(.hit) {
+  stroke-width: 4 !important;
+}
+.drawing .is-hovered:not(.is-active):has(> text[fill="#FFFFFF" i]) :is(rect, path):not(.hit) {
+  stroke: var(--ink) !important;
+  stroke-width: 2 !important;
 }
 
 /* Tools on the drawing */

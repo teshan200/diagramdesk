@@ -136,6 +136,30 @@ Ingredient ||--o{ Quantity
 `),
   },
   {
+    type: "c4",
+    name: "Bike repair shop",
+    // Left without a theme, because C4 has colours of its own.
+    source: `@startuml
+!include <C4/C4_Container>
+
+Person(owner, "Bike owner", "Has a flat tyre")
+Person(mechanic, "Mechanic")
+System_Boundary(shop, "Repair shop") {
+  Container(site, "Booking site", "React", "Shows free slots")
+  Container(planner, "Planner", "Node", "Hands out the work")
+  ContainerDb(jobs, "Jobs", "SQLite", "Repairs and parts used")
+}
+System_Ext(parts, "Parts supplier")
+
+Rel(owner, site, "Books a repair", "HTTPS")
+Rel(mechanic, planner, "Marks jobs done")
+Rel(site, planner, "Asks for a slot", "JSON")
+Rel(planner, jobs, "Reads and writes")
+Rel(planner, parts, "Orders tubes", "Email")
+@enduml
+`,
+  },
+  {
     type: "mindmap",
     name: "Garden plan",
     source: sheet("mindmap", `

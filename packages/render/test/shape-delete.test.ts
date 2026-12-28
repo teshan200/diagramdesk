@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, test } from "vitest";
 import { addNote, deleteArrow, deletePart, detectType, type Target } from "../../puml/src/index.ts";
 import { ServerRenderer } from "../src/server.ts";
-import { body, done, draw as drawWith, drawings, uml } from "./shapes.ts";
+import { body, done, draw as drawWith, drawings, uml, wordsOn } from "./shapes.ts";
 
 const renderer = new ServerRenderer();
 afterAll(() => renderer.close());
@@ -17,7 +17,7 @@ describe.each(drawings)("%s: %#", (type, source) => {
     for (const target of targets) {
       const result = done(addNote(source, type, target, "Ask: why?"));
       const { svg, names, lineOf } = await draw(result.source);
-      expect(svg, result.source).toContain("Ask: why?");
+      expect(wordsOn(svg), result.source).toContain("Ask: why?");
       const note = names.find((name) => !before.names.includes(name));
       if (note) expect(done(deletePart(result.source, type, note, lineOf(note))).source).toBe(source);
     }

@@ -1,4 +1,6 @@
-export { detectType, typeNames, type DiagramType } from "./detect.ts";
+export { useShippedC4 } from "./c4.ts";
+export { linkC4 } from "./c4-lines.ts";
+export { detectType, typeInText, typeNames, type DiagramType } from "./detect.ts";
 export { findProblem, type Problem } from "./problem.ts";
 export { insertsFor, insertLines, type Insert, type InsertIcon } from "./inserts.ts";
 export {

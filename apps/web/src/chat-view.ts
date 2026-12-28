@@ -3,6 +3,12 @@ import { App } from "@modelcontextprotocol/ext-apps";
 import DOMPurify from "dompurify";
 import css from "./chat-view.css?inline";
 
+DOMPurify.addHook("uponSanitizeElement", (node, { tagName }) => {
+  if (tagName !== "image") return;
+  const icon = [...(node as Element).attributes].filter(({ name }) => /(?:^|:)(?:href|src)$/i.test(name));
+  if (!icon.length || icon.some(({ value }) => !/^data:image\/png;base64,[\w+/=]*$/.test(value))) (node as Element).remove();
+});
+
 interface Sheet {
   id: string;
   name: string;
@@ -98,9 +104,10 @@ function show(sheet: Sheet, { svg, code, changedLines }: Drawing) {
   );
 
   // Labels are written by people. Nothing in them may run, load or lead elsewhere.
+  // The only pictures are icons that the drawing holds itself.
   const clean = DOMPurify.sanitize(svg ?? "", {
     USE_PROFILES: { svg: true, svgFilters: true },
-    FORBID_TAGS: ["style", "foreignObject", "a", "image"],
+    FORBID_TAGS: ["style", "foreignObject", "a"],
     RETURN_DOM_FRAGMENT: true,
   });
   drawn = clean?.querySelector("svg") ?? null;

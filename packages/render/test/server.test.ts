@@ -15,7 +15,7 @@ function linked(svg: string): Record<string, number> {
 describe("starters", () => {
   test.each(starters.map((starter) => [starter.type, starter]))("%s draws, and so does it with every insert", async (type, starter) => {
     expect(findProblem(await renderer.render(starter.source))).toBeNull();
-    for (const insert of insertsFor(type)) {
+    for (const insert of insertsFor(type, starter.source)) {
       const lines = starter.source.split("\n");
       // The line before @end, where every diagram type accepts another entry.
       const { after, text } = insertLines(starter.source, lines.length, insert.lines);

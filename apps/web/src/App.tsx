@@ -1,4 +1,4 @@
-import { detectType, diffLines, insertLines, insertsFor, starters, typeNames } from "@diagramdesk/puml";
+import { detectType, diffLines, insertLines, insertsFor, starters, typeInText, typeNames } from "@diagramdesk/puml";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { BASE, hasServer, saveToAccount, signInAndReturn, whoAmI, type Account, type OpenedSheet } from "./api.ts";
 import { ClashDialog } from "./ClashDialog.tsx";
@@ -193,7 +193,7 @@ export function App({ opened }: { opened: OpenedSheet | null }) {
       Boolean(problem?.line) && { label: "Go to the problem", detail: `Line ${problem!.line}`, also: "error mistake", run: () => goToProblem(problem!.line! - 1) },
       ...(viewOnly
         ? []
-        : insertsFor(type).map((item): Command => ({ label: `Insert ${item.label.toLowerCase()}`, also: "add", run: () => insert(item.lines) }))),
+        : insertsFor(type, source).map((item): Command => ({ label: `Insert ${item.label.toLowerCase()}`, also: "add", run: () => insert(item.lines) }))),
       ...from("Export", "save download picture image", exportItems),
       { label: copyCode.label, detail: copyCode.detail, run: copyCode.onSelect },
       canSave && { label: "Save to my account", detail: account ? undefined : "Sign in first", also: "keep store", run: saveOrSignIn },
@@ -208,7 +208,7 @@ export function App({ opened }: { opened: OpenedSheet | null }) {
       ...(viewOnly
         ? []
         : starters.map((starter): Command => ({
-            label: `New ${typeNames[starter.type].toLowerCase()}${starter.type === "mindmap" ? "" : " diagram"}`,
+            label: `New ${typeInText(starter.type)}${starter.type === "mindmap" ? "" : " diagram"}`,
             detail: starter.name,
             also: "start example",
             run: () => replaceSheet(starter.name, starter.source),
@@ -314,7 +314,7 @@ export function App({ opened }: { opened: OpenedSheet | null }) {
         </section>
         <Divider width={codeWidth} onResize={setCodeWidth} />
         <nav className="tools" aria-label="Insert">
-          {insertsFor(type).map((item) => (
+          {insertsFor(type, source).map((item) => (
             <button key={item.label} type="button" disabled={viewOnly} onClick={() => insert(item.lines)}>
               <Icon name={item.icon} />
               <span>{item.label}</span>
@@ -325,7 +325,7 @@ export function App({ opened }: { opened: OpenedSheet | null }) {
           <Sheet
             ref={sheet}
             svg={svg}
-            label={`${name || "Untitled"}, ${typeNames[type].toLowerCase()} diagram`}
+            label={`${name || "Untitled"}, ${typeInText(type)} diagram`}
             stale={stale}
             status={svg ? (problem ? "Showing the last drawing that worked" : null) : problem ? null : "Loading the drawing engine"}
             activeLine={stale ? null : activeLine}

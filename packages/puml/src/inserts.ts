@@ -1,3 +1,4 @@
+import { c4Level } from "./c4.ts";
 import type { DiagramType } from "./detect.ts";
 
 export type InsertIcon =
@@ -17,7 +18,7 @@ const note: Insert = {
   lines: ["note as N1", "  Write the note here", "end note"],
 };
 
-const inserts: Record<DiagramType, Insert[]> = {
+const inserts: Record<Exclude<DiagramType, "c4">, Insert[]> = {
   sequence: [
     { label: "Actor", icon: "actor", lines: ["actor Person"] },
     { label: "Participant", icon: "box", lines: ["participant Service"] },
@@ -66,15 +67,41 @@ const inserts: Record<DiagramType, Insert[]> = {
   other: [],
 };
 
-export const insertsFor = (type: DiagramType): Insert[] => inserts[type];
+/** A C4 sheet only knows the parts of the file it includes. */
+function c4Inserts(source: string): Insert[] {
+  const level = c4Level(source);
+  const parts: Insert[] = [
+    { label: "Person", icon: "actor", lines: ['Person(person, "Person")'] },
+    { label: "System", icon: "box", lines: ['System(system, "System")'] },
+  ];
+  if (level !== "context") {
+    parts.push(
+      { label: "Container", icon: "component", lines: ['Container(app, "App", "Technology")'] },
+      { label: "Database", icon: "database", lines: ['ContainerDb(store, "Store", "Technology")'] },
+    );
+  }
+  if (level === "component") parts.push({ label: "Component", icon: "component", lines: ['Component(part, "Part", "Technology")'] });
+  if (level === "deployment") parts.push({ label: "Server", icon: "box", lines: ['Deployment_Node(server, "Server", "Technology") {', '  Container(service, "Service", "Technology")', "}"] });
+  return [
+    ...parts,
+    { label: "Relation", icon: "arrow", lines: ['Rel(person, system, "Uses")'] },
+    { label: "Boundary", icon: "group", lines: ['System_Boundary(area, "Area") {', '  System(inner, "Inner system")', "}"] },
+    note,
+  ];
+}
+
+export const insertsFor = (type: DiagramType, source: string): Insert[] => (type === "c4" ? c4Inserts(source) : inserts[type]);
 
 /**
  * Works out where new lines go: after the cursor line, but always between the
- * @start and @end markers. Lines are 0-based.
+ * @start and @end markers and below any library. Lines are 0-based.
  */
 export function insertLines(source: string, cursorLine: number, lines: string[]) {
   const existing = source.split("\n");
-  const start = existing.findIndex((line) => /^\s*@start/.test(line));
+  const start = Math.max(
+    existing.findIndex((line) => /^\s*@start/.test(line)),
+    existing.findLastIndex((line) => /^\s*!include/.test(line)),
+  );
   const end = existing.findIndex((line) => /^\s*@end/.test(line));
   const last = end < 0 ? existing.length - 1 : end - 1;
   const after = Math.max(start, Math.min(cursorLine, last));

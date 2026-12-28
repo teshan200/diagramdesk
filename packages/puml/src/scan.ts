@@ -1,3 +1,4 @@
+import { argument, arrowEnds, readCall } from "./c4.ts";
 import type { DiagramType } from "./detect.ts";
 
 /** A name as written in one line of code. `text` leaves out quotes and brackets. */
@@ -27,9 +28,15 @@ const notParts =
 const arrow =
   /^[-.=~]+(?:\[[^\]]*\])?(?:(?:left|right|up|down|le|ri|do|[lrud])(?=[-.=~]))?[-.=~]*(?:[<>|*o}{\\/x^+#]+(?=[\s"[(:]|$)|[<>|]+)?/;
 
-const bracketed: DiagramType[] = ["usecase", "component", "other"];
+const bracketed: DiagramType[] = ["usecase", "component", "c4", "other"];
 
 export function scanLine(line: string, type: DiagramType): ScannedLine {
+  const call = type === "c4" ? readCall(line) : null;
+  if (call) {
+    const isArrow = call.kind === "arrow" || call.kind === "layout";
+    const alias = call.kind === "part" ? argument(call, "alias", 0) : null;
+    return { names: isArrow ? arrowEnds(call) : alias?.raw ? [alias] : [], labelAt: null, hasArrow: isArrow, arrowAt: null };
+  }
   const names: Name[] = [];
   let hasArrow = false;
   let arrowAt: number | null = null;
@@ -106,6 +113,11 @@ const isWrapped = (name: Name) => name.raw !== name.text;
 /** Reads lines such as `participant "Front desk" as Desk`, `[Logger]` or `class A {`. */
 export function readDeclaration(line: string, type: DiagramType): Declaration | null {
   const scanned = scanLine(line, type);
+  const call = type === "c4" ? readCall(line) : null;
+  if (call) {
+    const id = call.kind === "part" && scanned.names[0];
+    return id ? { id, label: argument(call, "label", 1) } : null;
+  }
   const [first, second] = scanned.names;
   if (!first || scanned.hasArrow) return null;
   const known = keyword.test(line) || (first.start === /^\s*/.exec(line)![0].length && /^[[(:]/.test(first.raw));

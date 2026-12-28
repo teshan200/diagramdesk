@@ -6,11 +6,15 @@ export const typeNames = {
   component: "Component",
   usecase: "Use case",
   er: "Entity relation",
+  c4: "C4",
   mindmap: "Mind map",
   other: "Other",
 } as const;
 
 export type DiagramType = keyof typeof typeNames;
+
+/** The name of a type inside a sentence. C4 is a name of its own. */
+export const typeInText = (type: DiagramType) => (type === "c4" ? typeNames.c4 : typeNames[type].toLowerCase());
 
 const arrow = String.raw`[-.=]+(?:\[[^\]]*\])?(?:left|right|up|down|[lrud])?[-.=]*`;
 
@@ -32,6 +36,7 @@ export function detectType(source: string): DiagramType {
   const start = /^\s*@start(\w+)/m.exec(source)?.[1]?.toLowerCase();
   if (start === "mindmap") return "mindmap";
   if (start && start !== "uml") return "other";
+  if (/^\s*!include(?:url)?\s.*\bC4(?:_\w+)?(?:\.puml|>)\s*$/im.test(source)) return "c4";
   const lines = source
     .replace(/\/'[\s\S]*?'\//g, "")
     .split(/\r?\n/)

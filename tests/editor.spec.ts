@@ -1,4 +1,6 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
+import { openSheet } from "./people.ts";
 
 const drawing = (page: Page) => page.locator(".drawing svg");
 const code = (page: Page) => page.getByLabel("PlantUML code");
@@ -170,4 +172,16 @@ test("Enter after a finished name starts a new line", async ({ page }) => {
   await expect
     .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("diagramdesk:sheet")!).source))
     .toBe("@startuml\nactor Ann\nactor Bob\nAnn -> Bob\nBob -> Ann\n");
+});
+
+test("a drawing with a web link can be saved as a picture", async ({ page }) => {
+  await openSheet(page);
+  await page.getByLabel("PlantUML code").click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText("@startuml\nclass Shop [[https://example.com]]\n@enduml");
+  await expect(page.locator(".drawing svg a")).toHaveCount(1);
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("menuitem", { name: /^PNG/ }).click();
+  expect((await readFile((await (await download).path())!)).length).toBeGreaterThan(500);
 });

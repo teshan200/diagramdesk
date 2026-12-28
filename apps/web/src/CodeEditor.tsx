@@ -228,7 +228,7 @@ export function CodeEditor(props: Props) {
         editor.dispatch({
           changes,
           selection: { anchor: start.to },
-          scrollIntoView: true,
+          effects: EditorView.scrollIntoView(start.from),
           annotations: isolateHistory.of("full"),
         });
       },
@@ -245,7 +245,7 @@ export function CodeEditor(props: Props) {
       goToLine(line, focus = true) {
         const editor = view.current!;
         const target = editor.state.doc.line(Math.min(line + 1, editor.state.doc.lines));
-        editor.dispatch({ selection: { anchor: target.to }, scrollIntoView: true });
+        editor.dispatch({ selection: { anchor: target.to }, effects: EditorView.scrollIntoView(target.from) });
         if (focus) editor.focus();
       },
       cursorLine() {

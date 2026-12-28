@@ -1,3 +1,4 @@
+import { readCall } from "./c4.ts";
 import type { DiagramType } from "./detect.ts";
 import {
   cleanText, endOf, findDeclaration, findId, isDisplayText, messageLength, reference, refuse, type EditResult,
@@ -64,6 +65,8 @@ export function colourOf(source: string, type: DiagramType, target: Target): str
   if (id === null || isNamedNote(lines, id)) return undefined;
   const declared = findDeclaration(lines, type, id);
   if (!declared) return type === "other" ? undefined : null;
+  // In C4 the colour says what kind of part it is.
+  if (type === "c4" && readCall(lines[declared.line]!)) return undefined;
   return fillOn(lines[declared.line]!)?.text ?? null;
 }
 
@@ -82,6 +85,7 @@ function declare(type: DiagramType, raw: string): string | null {
     case "usecase":
       return wrapped ? raw : `actor ${raw}`;
     case "component":
+    case "c4":
       // This is what the engine draws for a bare name between two arrows.
       return wrapped ? raw : `interface ${raw}`;
     default:
@@ -125,6 +129,7 @@ export function setColour(source: string, type: DiagramType, target: Target, col
   const id = findId(lines, type, target.name);
   if (id === null || isNamedNote(lines, id)) return refuse(MADE_ELSEWHERE);
   const declared = findDeclaration(lines, type, id);
+  if (declared && type === "c4" && readCall(lines[declared.line]!)) return refuse("C4 colours show the kind of part. Change that in the code.");
   if (declared) {
     const changed = setFill(lines[declared.line]!, colour);
     if (changed === null) return refuse("The code gives this a style of its own. Change it there.");
@@ -262,12 +267,12 @@ function takeOut(lines: string[], type: DiagramType, gone: Set<number>, id: stri
       result.push(...(made.get(i) ?? []));
     }
   }
-  const isEmpty = !result.some((text) => text.trim() && !/^\s*(?:['@!}]|skinparam\b|title\b|left to right\b|top to bottom\b|hide\b)/i.test(text));
+  const isEmpty = !result.some((text) => text.trim() && !/^\s*(?:['@!}]|(?:SHOW|HIDE|LAYOUT)_|skinparam\b|title\b|left to right\b|top to bottom\b|hide\b)/i.test(text));
   if (isEmpty) return refuse("This is the last part, and a drawing cannot be empty.") as Deleted;
   return {
     source: result.join("\n"),
     line,
-    arrows: arrowLines.length,
+    arrows: arrowLines.filter((i) => readCall(lines[i]!)?.kind !== "layout").length,
     notes: [...gone].filter((i) => code[i] && noteStart.test(lines[i]!)).length,
   };
 }

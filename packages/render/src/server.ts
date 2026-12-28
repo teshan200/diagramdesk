@@ -28,6 +28,8 @@ export class ServerRenderer {
   readonly #timeoutMs: number;
   #worker: Worker | null = null;
   #ready = false;
+  /** The first drawing is slow, because the engine and its libraries still have to warm up. */
+  #isWarm = false;
   #queue: Job[] = [];
   #active: Job | null = null;
   #timer: NodeJS.Timeout | undefined;
@@ -66,12 +68,13 @@ export class ServerRenderer {
     if (!this.#ready) return;
     const job = this.#queue.shift()!;
     this.#active = job;
+    const limit = this.#timeoutMs * (this.#isWarm ? 1 : 2);
     this.#timer = setTimeout(() => {
-      const seconds = this.#timeoutMs / 1000;
+      const seconds = limit / 1000;
       void this.#discardWorker();
       job.reject(new RenderError("timeout", `This diagram took longer than ${seconds} seconds to draw.`));
       this.#pump();
-    }, this.#timeoutMs);
+    }, limit);
     this.#worker!.postMessage({ id: job.id, source: job.source, dark: job.dark });
   }
 
@@ -88,6 +91,7 @@ export class ServerRenderer {
         const job = this.#active!;
         clearTimeout(this.#timer);
         this.#active = null;
+        this.#isWarm = true;
         if (message.svg !== undefined) job.resolve(message.svg);
         else job.reject(new RenderError("engine", message.error ?? "The engine gave no answer."));
       }
@@ -107,6 +111,7 @@ export class ServerRenderer {
     clearTimeout(this.#timer);
     this.#worker = null;
     this.#ready = false;
+    this.#isWarm = false;
     this.#active = null;
     await worker?.terminate();
   }

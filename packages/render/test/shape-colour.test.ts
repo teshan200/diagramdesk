@@ -7,7 +7,8 @@ const renderer = new ServerRenderer();
 afterAll(() => renderer.close());
 const draw = (source: string) => drawWith(renderer, source);
 
-describe.each(drawings)("%s: %#", (type, source) => {
+// In C4 the colour says what kind of part something is.
+describe.each(drawings.filter(([type]) => type !== "c4"))("%s: %#", (type, source) => {
   test("every part takes a colour, and gives it back", async () => {
     const before = await draw(source);
     for (const name of before.names) {

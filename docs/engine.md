@@ -26,3 +26,11 @@ The engine marks shapes with `data-source-line`, counted from 0 where line 0 is 
 ## Errors
 
 Mistakes arrive as an ordinary SVG with the text `[From textarea (line N) ]`, counted from 1. See `packages/puml/src/problem.ts`.
+
+## Libraries
+
+C4-PlantUML is the only library that is shipped (`packages/render/vendor/c4`). The engine asks for it through `PLANTUML_STDLIB_LOADER` the first time a diagram includes it. Its GitHub address is read as the shipped copy. All other libraries, files and addresses are refused.
+
+Shapes made by a library carry line numbers of the library's files. `linkC4` in `packages/puml/src/c4-lines.ts` swaps these for lines of the sheet, by the name of a part and by the two ends of an arrow. Where that is not certain, as in a loop or a condition, the number is taken away and the shape cannot be clicked.
+
+Icons arrive as pixels. `mini-dom.ts` packs them as PNG, because a worker has no canvas that does so at once.

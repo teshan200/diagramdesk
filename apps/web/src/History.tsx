@@ -1,4 +1,4 @@
-import { detectType, diffLines, typeNames, type Change } from "@diagramdesk/puml";
+import { detectType, diffLines, typeInText, type Change } from "@diagramdesk/puml";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { listVersions, readVersion, restoreVersion, type Version } from "./api.ts";
 import type { SheetState } from "./shared-sheet.ts";
@@ -250,7 +250,7 @@ function Pane({ side, changed, sample }: { side: Side; changed: number[]; sample
           ref={null}
           // A drawing of another version would be misleading here.
           svg={upToDate ? svg : null}
-          label={`${side.title}, ${typeNames[detectType(side.source)].toLowerCase()} diagram`}
+          label={`${side.title}, ${typeInText(detectType(side.source))} diagram`}
           stale={false}
           status={status}
           activeLine={null}

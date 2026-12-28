@@ -1,3 +1,5 @@
+import { zlibSync } from "fflate";
+
 /**
  * The PlantUML engine is built for browsers, but it only needs a handful of DOM
  * calls to assemble an SVG. This provides those calls and nothing else, so the
@@ -14,6 +16,44 @@ export interface TextBox {
   descent: number;
 }
 export type MeasureText = (font: string, text: string) => TextBox;
+
+interface Pixels {
+  width: number;
+  height: number;
+  data: Uint8ClampedArray;
+}
+
+const crcTable = Uint32Array.from({ length: 256 }, (_, n) => {
+  for (let bit = 0; bit < 8; bit++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1;
+  return n;
+});
+
+/** Icons reach the drawing as small PNG pictures. A worker has no canvas that makes one at once. */
+function toPng({ width, height, data }: Pixels): string {
+  const rows = new Uint8Array(height * (width * 4 + 1));
+  for (let y = 0; y < height; y++) rows.set(data.subarray(y * width * 4, (y + 1) * width * 4), y * (width * 4 + 1) + 1);
+  const chunk = (name: string, body: Uint8Array) => {
+    const bytes = new Uint8Array(body.length + 12);
+    const view = new DataView(bytes.buffer);
+    view.setUint32(0, body.length);
+    for (let i = 0; i < 4; i++) bytes[4 + i] = name.charCodeAt(i);
+    bytes.set(body, 8);
+    let crc = ~0;
+    for (const byte of bytes.subarray(4, body.length + 8)) crc = crcTable[(crc ^ byte) & 255]! ^ (crc >>> 8);
+    view.setUint32(body.length + 8, ~crc);
+    return bytes;
+  };
+  const header = new Uint8Array(13);
+  new DataView(header.buffer).setUint32(0, width);
+  new DataView(header.buffer).setUint32(4, height);
+  header.set([8, 6], 8); // eight bits each of red, green, blue and see-through
+  const signature = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10);
+  let text = "";
+  for (const bytes of [signature, chunk("IHDR", header), chunk("IDAT", zlibSync(rows)), chunk("IEND", new Uint8Array())]) {
+    for (const byte of bytes) text += String.fromCharCode(byte);
+  }
+  return `data:image/png;base64,${btoa(text)}`;
+}
 
 class MiniNode {
   parentNode: MiniElement | null = null;
@@ -126,6 +166,10 @@ export class MiniElement extends MiniNode {
       attributes += ` textLength="${width.toFixed(2)}" lengthAdjust="spacingAndGlyphs"`;
     }
     const inner = this.childNodes.map((child) => child.serialize()).join("");
+    // A page forgives a missing declaration. A saved file does not.
+    if (this.tagName === "svg" && !this.attributes.has("xmlns:xlink") && /\sxlink:/.test(inner)) {
+      attributes += ' xmlns:xlink="http://www.w3.org/1999/xlink"';
+    }
     return inner
       ? `<${this.tagName}${attributes}>${inner}</${this.tagName}>`
       : `<${this.tagName}${attributes}/>`;
@@ -155,8 +199,14 @@ export class MiniDocument {
   createElement(name: string): unknown {
     if (name !== "canvas") return new MiniElement(this, name);
     const { measure } = this;
+    let pixels: Pixels | null = null;
     return {
+      toDataURL: () => (pixels ? toPng(pixels) : "data:,"),
       getContext: () => ({
+        createImageData: (width: number, height: number): Pixels => ({ width, height, data: new Uint8ClampedArray(width * height * 4) }),
+        putImageData(drawn: Pixels) {
+          pixels = drawn;
+        },
         font: "12px sans-serif",
         measureText(text: string) {
           const box = measure(this.font, String(text));
