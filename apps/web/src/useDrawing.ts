@@ -10,7 +10,7 @@ const REDRAW_DELAY = 120;
  * drawing is shown and the engine, which is several megabytes, stays unloaded.
  */
 export function useDrawing(source: string, sample?: { source: string; svg: string | null }) {
-  const [svg, setSvg] = useState<string | null>(null);
+  const [drawn, setDrawn] = useState<{ svg: string; source: string } | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const renderer = useRef<BrowserRenderer | null>(null);
 
@@ -32,7 +32,7 @@ export function useDrawing(source: string, sample?: { source: string; svg: strin
   useEffect(() => {
     if (isSample) {
       setProblem(null);
-      if (sampleSvg) setSvg(sampleSvg);
+      if (sampleSvg) setDrawn({ svg: sampleSvg, source });
       return;
     }
     let current = true;
@@ -46,7 +46,7 @@ export function useDrawing(source: string, sample?: { source: string; svg: strin
         const found = findProblem(result.svg);
         setProblem(found);
         // Keep the last good drawing on the sheet while the code is broken.
-        if (!found) setSvg(result.svg);
+        if (!found) setDrawn({ svg: result.svg, source });
       });
     }, REDRAW_DELAY);
     return () => {
@@ -55,6 +55,14 @@ export function useDrawing(source: string, sample?: { source: string; svg: strin
     };
   }, [source, isSample, sampleSvg, startEngine]);
 
-  // An old drawing's line numbers no longer match the code, so unlink the two.
-  return { svg, problem, setProblem, stale: Boolean(problem && svg), startEngine };
+  return {
+    svg: drawn?.svg ?? null,
+    problem,
+    setProblem,
+    /** An old drawing's line numbers no longer match the code, so unlink the two. */
+    stale: Boolean(problem && drawn),
+    /** True once the drawing shows exactly this code. */
+    upToDate: drawn?.source === source,
+    startEngine,
+  };
 }

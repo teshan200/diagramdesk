@@ -10,6 +10,8 @@ import {
   type PointerEvent,
   type Ref,
 } from "react";
+import { partAt, sameRef, type PartRef } from "./parts.ts";
+import { useSheetEditing, type Editing } from "./useSheetEditing.tsx";
 
 export interface SheetHandle {
   fit(): void;
@@ -24,6 +26,8 @@ interface Props {
   status: string | null;
   /** Set when the sheet sits in a page that scrolls. Zooming then needs Ctrl. */
   inPage?: boolean;
+  /** Turns on renaming, connecting and reordering. */
+  editing?: Editing;
   activeLine: number | null;
   hoverLine: number | null;
   onHoverLine(line: number | null): void;
@@ -31,6 +35,14 @@ interface Props {
   onZoom(scale: number): void;
 }
 
+interface Drag {
+  x: number;
+  y: number;
+  moved: boolean;
+  line: number | null;
+  ref: PartRef | null;
+  gesture: ReturnType<ReturnType<typeof useSheetEditing>["startGesture"]>;
+}
 interface Size {
   w: number;
   h: number;
@@ -108,22 +120,35 @@ function toElement(markup: string): SVGSVGElement | null {
   return svg;
 }
 
+/** Fills the gaps in open shapes, such as between an actor and its name. */
+function addHitAreas(svg: SVGSVGElement) {
+  for (const part of svg.querySelectorAll<SVGGElement>(":is(.entity, .participant)[data-source-line]")) {
+    const box = part.getBBox();
+    const area = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    area.setAttribute("class", "hit hit-area");
+    for (const side of ["x", "y", "width", "height"] as const) area.setAttribute(side, String(box[side]));
+    part.prepend(area);
+  }
+}
+
 const lineOf = (target: EventTarget | null) => {
   const part = (target as Element | null)?.closest?.("[data-source-line]");
   return part ? Number(part.getAttribute("data-source-line")) : null;
 };
 
 export function Sheet(props: Props) {
-  const { ref, svg, label, stale, status, inPage = false, activeLine, hoverLine, onHoverLine, onPickLine, onZoom } = props;
+  const { ref, svg, label, stale, status, inPage = false, editing, activeLine, hoverLine, onHoverLine, onPickLine, onZoom } = props;
   const viewport = useRef<HTMLDivElement>(null);
   const drawing = useRef<HTMLDivElement>(null);
   const size = useRef<Size | null>(null);
   const fitted = useRef(true);
-  const drag = useRef<{ x: number; y: number; moved: boolean; line: number | null } | null>(null);
+  const drag = useRef<Drag | null>(null);
+  const lastClick = useRef<{ ref: PartRef; time: number } | null>(null);
   const [view, setView] = useState<View>({ x: EDGE, y: EDGE, s: 1 });
   const [paper, setPaper] = useState<Paper | null>(null);
   const [bounds, setBounds] = useState<Size>({ w: 0, h: 0 });
   const [panning, setPanning] = useState(false);
+  const tools = useSheetEditing(viewport, editing, svg, bounds, view);
 
   const fit = useCallback(() => {
     const box = viewport.current!;
@@ -161,6 +186,7 @@ export function Sheet(props: Props) {
     const element = svg ? toElement(svg) : null;
     drawing.current!.replaceChildren(...(element ? [element] : []));
     if (!element) return;
+    addHitAreas(element);
     const [, , w, h] = (element.getAttribute("viewBox") ?? "").split(/[\s,]+/).map(Number);
     if (!w || !h) return;
     size.current = { w, h };
@@ -210,15 +236,29 @@ export function Sheet(props: Props) {
     }
   }, [svg, activeLine, hoverLine]);
 
+  function pointIn(event: PointerEvent) {
+    const rect = viewport.current!.getBoundingClientRect();
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  }
   function onPointerDown(event: PointerEvent) {
     if (event.button > 1) return;
-    drag.current = { x: event.clientX, y: event.clientY, moved: false, line: lineOf(event.target) };
+    drag.current = {
+      x: event.clientX,
+      y: event.clientY,
+      moved: false,
+      line: lineOf(event.target),
+      ref: partAt(event.target),
+      gesture: event.button === 0 ? tools.startGesture(event.target, pointIn(event)) : null,
+    };
     viewport.current!.setPointerCapture(event.pointerId);
   }
   function onPointerMove(event: PointerEvent) {
     const start = drag.current;
     if (!start) {
+      // The tools float over the drawing. Reaching for them keeps the hover.
+      if ((event.target as Element).closest(".edit-layer, .connect-handle")) return;
       onHoverLine(lineOf(event.target));
+      tools.hover(partAt(event.target));
       return;
     }
     const dx = event.clientX - start.x;
@@ -226,21 +266,49 @@ export function Sheet(props: Props) {
     if (!start.moved && Math.hypot(dx, dy) < 4) return;
     if (!start.moved) {
       start.moved = true;
-      setPanning(true);
       onHoverLine(null);
+      if (!start.gesture) setPanning(true);
+    }
+    if (start.gesture) {
+      tools.moveGesture(start.gesture, pointIn(event), { x: event.clientX, y: event.clientY });
+      return;
     }
     pan(dx, dy);
     start.x = event.clientX;
     start.y = event.clientY;
   }
-  function onPointerUp() {
+  function onPointerUp(event: PointerEvent) {
     const start = drag.current;
     drag.current = null;
     setPanning(false);
-    if (start && !start.moved && start.line !== null) onPickLine(start.line);
+    if (!start) return;
+    if (start.moved) {
+      if (start.gesture) tools.endGesture();
+      return;
+    }
+    if (start.gesture?.kind === "connect") return;
+    if (start.line !== null) onPickLine(start.line);
+    if (!editing) return;
+    const last = lastClick.current;
+    const twice = Boolean(start.ref && last && sameRef(last.ref, start.ref) && event.timeStamp - last.time < 450);
+    lastClick.current = start.ref && { ref: start.ref, time: event.timeStamp };
+    tools.select(start.ref, { rename: twice });
   }
   function onKeyDown(event: KeyboardEvent) {
+    if (editing && (event.ctrlKey || event.metaKey) && !event.altKey) {
+      const key = event.key.toLowerCase();
+      const isRedo = key === "y" || (key === "z" && event.shiftKey);
+      if (key !== "z" && !isRedo) return;
+      event.preventDefault();
+      if (isRedo) editing.onRedo();
+      else editing.onUndo();
+      return;
+    }
     if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const editPart = (rename: boolean) => {
+      const element = drawing.current!.querySelector(`[data-source-line="${activeLine}"]`);
+      if (editing) tools.select(rename && tools.selected ? tools.selected : partAt(element), { rename, keyboard: true });
+    };
     const keys: Record<string, () => void> = {
       "+": () => zoomBy(1.2),
       "=": () => zoomBy(1.2),
@@ -250,6 +318,9 @@ export function Sheet(props: Props) {
       ArrowRight: () => pan(-48, 0),
       ArrowUp: () => pan(0, 48),
       ArrowDown: () => pan(0, -48),
+      Enter: () => editPart(false),
+      F2: () => editPart(true),
+      Escape: tools.close,
     };
     const action = keys[event.key];
     if (!action) return;
@@ -268,19 +339,24 @@ export function Sheet(props: Props) {
     <div
       ref={viewport}
       className="viewport"
+      data-editing={editing?.type}
       data-in-page={inPage || undefined}
       data-panning={panning || undefined}
       role="application"
-      aria-label={`${label}. Arrow keys move the sheet, plus and minus zoom, zero fits it.`}
+      aria-label={`${label}. Arrow keys move the sheet, plus and minus zoom, zero fits it.${editing ? " Enter edits the part on the current line of code." : ""}`}
       tabIndex={0}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={() => {
+        tools.cancelGesture();
         drag.current = null;
         setPanning(false);
       }}
-      onPointerLeave={() => onHoverLine(null)}
+      onPointerLeave={() => {
+        onHoverLine(null);
+        tools.hover(null);
+      }}
       onKeyDown={onKeyDown}
     >
       {edge && <div className="paper" style={edge} />}
@@ -296,6 +372,7 @@ export function Sheet(props: Props) {
         }}
       />
       {edge && <Zones edge={edge} bounds={bounds} />}
+      {tools.layer}
       {status && <p className="sheet-status">{status}</p>}
     </div>
   );

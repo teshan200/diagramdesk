@@ -371,6 +371,10 @@ button {
   stroke-width: 12;
   pointer-events: stroke;
 }
+.drawing .hit-area {
+  stroke: none;
+  pointer-events: all;
+}
 .drawing .is-hovered :is(rect, line, path, polygon, polyline, ellipse, circle):not(.hit) {
   stroke: var(--guide) !important;
 }
@@ -386,6 +390,136 @@ button {
 }
 .drawing .is-active text {
   fill: var(--red) !important;
+}
+
+/* Tools on the drawing */
+.viewport[data-editing="sequence"] :is(.message, .participant) {
+  cursor: grab;
+}
+.part-tools,
+.connect-menu {
+  position: absolute;
+  z-index: 5;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+  cursor: default;
+}
+.part-tools {
+  display: flex;
+}
+.part-tools button {
+  height: 32px;
+  padding: 0 11px;
+  white-space: nowrap;
+}
+.part-tools button + button {
+  border-left: 1px solid var(--rule);
+}
+@media (max-width: 480px) {
+  .part-tools button {
+    height: 40px;
+    padding: 0 8px;
+  }
+}
+.connect-menu {
+  width: 230px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.connect-menu p {
+  margin: 0;
+  padding: 7px 11px 5px;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+.connect-menu button {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 7px 11px;
+  border-top: 1px solid var(--rule);
+  text-align: left;
+}
+.connect-menu code {
+  font: 13px var(--mono);
+}
+:is(.part-tools, .connect-menu) button:is(:hover, :focus-visible) {
+  background: var(--guide-wash);
+}
+.name-field {
+  position: absolute;
+  z-index: 6;
+  height: 36px;
+  padding: 0 10px;
+  border: 2px solid var(--red);
+  background: var(--paper);
+  text-align: center;
+  user-select: text;
+}
+.name-field:focus {
+  outline: none;
+}
+.connect-handle {
+  position: absolute;
+  z-index: 4;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+  cursor: crosshair;
+  touch-action: none;
+  transform: translate(0, -50%);
+}
+.connect-handle:hover {
+  background: var(--guide-wash);
+}
+.connect-handle svg {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+}
+.connect-line {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.connect-line line {
+  stroke: var(--red);
+  stroke-width: 1.6;
+}
+.connect-line circle {
+  fill: var(--red);
+}
+.connect-target {
+  position: absolute;
+  z-index: 3;
+  outline: 2px solid var(--red);
+  outline-offset: 3px;
+  pointer-events: none;
+}
+.drop-mark {
+  position: absolute;
+  z-index: 4;
+  background: var(--red);
+  pointer-events: none;
+}
+.sheet-notice {
+  position: absolute;
+  z-index: 7;
+  bottom: 130px;
+  left: 50%;
+  max-width: 90%;
+  margin: 0;
+  padding: 9px 14px;
+  border: 1px solid var(--red);
+  background: var(--paper);
+  color: var(--red);
+  transform: translateX(-50%);
 }
 
 /* Title block */

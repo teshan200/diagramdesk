@@ -1,4 +1,4 @@
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, indentWithTab, isolateHistory, redo, undo } from "@codemirror/commands";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { lintGutter, setDiagnostics } from "@codemirror/lint";
 import { EditorState, StateEffect, StateField } from "@codemirror/state";
@@ -23,7 +23,11 @@ export interface CodeEditorHandle {
   insertAfter(line: number, text: string): void;
   /** Replaces everything, as one undo step. */
   replaceAll(text: string): void;
-  goToLine(line: number): void;
+  /** Puts new code in place, touching only the lines that differ, as one undo step. */
+  applyEdit(source: string, line: number): void;
+  undo(): void;
+  redo(): void;
+  goToLine(line: number, focus?: boolean): void;
   cursorLine(): number;
 }
 
@@ -64,6 +68,26 @@ const highlight = HighlightStyle.define([
   { tag: [tags.comment, tags.meta], color: "var(--code-faint)" },
   { tag: tags.atom, color: "var(--code-text)" },
 ]);
+
+/** The differing lines between two texts, as editor changes. */
+function changedLines(before: string, after: string) {
+  const old = before.split("\n");
+  const now = after.split("\n");
+  if (old.length === now.length) {
+    let at = 0;
+    return old.flatMap((text, i) => {
+      const from = at;
+      at += text.length + 1;
+      return text === now[i] ? [] : [{ from, to: from + text.length, insert: now[i]! }];
+    });
+  }
+  let start = 0;
+  while (start < Math.min(before.length, after.length) && before[start] === after[start]) start++;
+  let end = 0;
+  const room = Math.min(before.length, after.length) - start;
+  while (end < room && before.at(-1 - end) === after.at(-1 - end)) end++;
+  return [{ from: start, to: before.length - end, insert: after.slice(start, after.length - end) }];
+}
 
 export function CodeEditor({ ref, initialSource, initialLine = 0, problem, hoverLine, onChange, onCursorLine }: Props) {
   const host = useRef<HTMLDivElement>(null);
@@ -145,11 +169,24 @@ export function CodeEditor({ ref, initialSource, initialLine = 0, problem, hover
           selection: { anchor: 0 },
         });
       },
-      goToLine(line) {
+      applyEdit(source, line) {
+        const editor = view.current!;
+        const changes = changedLines(editor.state.doc.toString(), source);
+        const start = editor.state.changes(changes).apply(editor.state.doc).line(line + 1);
+        editor.dispatch({
+          changes,
+          selection: { anchor: start.to },
+          scrollIntoView: true,
+          annotations: isolateHistory.of("full"),
+        });
+      },
+      undo: () => void undo(view.current!),
+      redo: () => void redo(view.current!),
+      goToLine(line, focus = true) {
         const editor = view.current!;
         const target = editor.state.doc.line(Math.min(line + 1, editor.state.doc.lines));
         editor.dispatch({ selection: { anchor: target.to }, scrollIntoView: true });
-        editor.focus();
+        if (focus) editor.focus();
       },
       cursorLine() {
         const { state } = view.current!;

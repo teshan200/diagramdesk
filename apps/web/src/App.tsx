@@ -14,7 +14,7 @@ export function App() {
   const [initial] = useState(() => readHandoff() ?? readSheet() ?? starters[0]!);
   const [name, setName] = useState(initial.name);
   const [source, setSource] = useState(initial.source);
-  const { svg, problem, setProblem, stale } = useDrawing(source);
+  const { svg, problem, setProblem, stale, upToDate } = useDrawing(source);
   const [activeLine, setActiveLine] = useState<number | null>(null);
   const [hoverLine, setHoverLine] = useState<number | null>(null);
   const [scale, setScale] = useState(1);
@@ -133,7 +133,15 @@ export function App() {
             hoverLine={stale ? null : hoverLine}
             onHoverLine={setHoverLine}
             onPickLine={(line) => {
-              if (!stale) editor.current!.goToLine(line);
+              if (!stale) editor.current!.goToLine(line, false);
+            }}
+            editing={{
+              type,
+              source,
+              ready: upToDate,
+              onEdit: (next, line) => editor.current!.applyEdit(next, line),
+              onUndo: () => editor.current!.undo(),
+              onRedo: () => editor.current!.redo(),
             }}
             onZoom={setScale}
           />

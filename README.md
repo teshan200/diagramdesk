@@ -12,19 +12,23 @@ Everything is drawn in your browser. Your diagrams are not sent anywhere.
 
 - The sheet redraws as you type.
 - Point at a shape to see its line of code. Click it to go there. The line you are on is marked in red on the drawing.
+- Double-click a name or an arrow to change its words. A rename updates every line that uses the name.
+- Drag the arrow handle beside a shape to another shape to connect them.
+- In sequence diagrams, drag messages up and down and participants left and right.
+- With the sheet focused, Enter opens the tools for the current line and F2 renames. No mouse needed.
 - When the code breaks, the last good drawing stays up and the broken line is named.
 - Insert buttons that match the kind of diagram you are drawing.
 - Starters for sequence, class, state, activity, component, use case, entity relation and mind map diagrams.
 - Export to SVG, PNG and `.puml`.
 
+PlantUML decides where shapes go, so a shape cannot be dragged to an exact spot.
 Shape links need position data from PlantUML, which it does not provide for activity diagrams and mind maps.
 Icon libraries such as C4 are not bundled yet, so `!include <C4/...>` fails.
 
 ## Planned
 
-1. Editing on the drawing itself: rename, connect and reorder.
-2. Sharing a sheet by link, with live updates.
-3. A connector so Claude and ChatGPT can draw and edit sheets with you.
+1. Sharing a sheet by link, with live updates.
+2. A connector so Claude and ChatGPT can draw and edit sheets with you.
 
 ## Run it
 
