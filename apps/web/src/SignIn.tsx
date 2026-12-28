@@ -175,6 +175,11 @@ export function SignIn({ forApp, token, error }: { forApp: boolean; token: strin
           )}
         </p>
       )}
+      {step === "sign-up" && (
+        <p>
+          <a href={`${BASE}privacy/`}>What is kept about you</a>
+        </p>
+      )}
       <p className="switch">
         {step === "sign-in" ? (
           <>

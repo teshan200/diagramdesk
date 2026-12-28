@@ -65,8 +65,29 @@ npm start
 | `PORT` | `8080` | Port to listen on |
 | `HOST` | `127.0.0.1` | Set to `0.0.0.0` to accept other computers |
 | `DATABASE` | `data/sheets.db` | Where accounts and sheets are kept |
+| `OPERATOR`, `CONTACT` | none | Who runs this copy and an address to write to. Shown to everyone on the privacy page |
+| `BACKUP_DIR` | `backups` beside the database | Where backups go. Relative paths start at the project folder |
+| `BACKUP_DAYS` | `14` | How long backups are kept. `0` turns them off |
 | `TRUST_PROXY` | off | Set to `1` only behind a proxy that sets `X-Forwarded-For` |
 
 Put it behind HTTPS before other people use it. Run only one process per database, since live updates are passed on in memory. Keep the `auth-secret` file beside the database private, and back it up with the database.
 
-`npm run dev` sends no mail. Its messages wait at http://localhost:5173/api/outbox.
+## Backups
+
+The server copies its database once a day, while people keep working, and checks each copy. Set `BACKUP_DIR` to another disk, or copy the folder to another computer, because a backup on the same disk is lost with it. Backups hold everything the database does, along with `auth-secret`, so keep them private.
+
+```sh
+npm run backup                              # make one now
+npm run restore                             # list them
+npm run restore -- sheets-2026-12-28.db     # put one back
+```
+
+Stop the server before restoring. The database being replaced is kept among the backups. Restoring also brings back accounts and diagrams that were deleted since, and access that was taken away, so repeat those if their owners asked for them.
+
+## Privacy page
+
+`/privacy/` says what the server keeps. It follows your settings for sign-in and backups. Set `OPERATOR` and `CONTACT` before other people use the site, and check that the page fits your hosting and the law where you are. If you change what is stored, change the page too.
+
+The server does not store IP addresses, browser names, or GitHub names, pictures and access tokens. Sign-ups that are not confirmed within a week are deleted.
+
+`npm run dev` makes no backups. It sends no mail either. Its messages wait at http://localhost:5173/api/outbox.

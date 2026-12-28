@@ -36,6 +36,8 @@ interface Options {
   url: string;
   /** For development and tests: mail that would have been sent, readable by anyone. */
   outbox?: Mail[];
+  /** What the privacy page says about this copy. */
+  about?: { operator: string | null; contact: string | null; backupDays: number };
   /** The built website. Left out when Vite serves it. */
   site?: string;
   /** The script that shows drawings inside a chat. */
@@ -67,7 +69,7 @@ const CONTENT_POLICY = [
 
 const DELETED: News = { event: "removed", message: "This sheet was deleted." };
 
-export function createApp({ store, auth, url, outbox, site, view, limits: custom, trustProxy = false }: Options) {
+export function createApp({ store, auth, url, outbox, about, site, view, limits: custom, trustProxy = false }: Options) {
   const limits = { ...defaultLimits, ...custom };
   const creates = new RateLimit(limits.create);
   const saves = new RateLimit(limits.save);
@@ -155,6 +157,7 @@ export function createApp({ store, auth, url, outbox, site, view, limits: custom
   api.get("/health", (c) => c.json({ ok: true }));
 
   api.get("/options", (c) => c.json(auth.ways));
+  api.get("/about", (c) => c.json(about ?? { operator: null, contact: null, backupDays: 0 }));
   if (outbox) api.get("/outbox", (c) => c.json(outbox));
 
   const toAuth = (c: Context) => {

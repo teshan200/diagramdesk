@@ -169,8 +169,7 @@ function Settings({ account }: { account: Account }) {
     <section className="settings" aria-labelledby="account-title">
       <h3 id="account-title">Account</h3>
       <p>
-        Signed in as <strong>{account.email}</strong>. We keep your email address, a scrambled form of your password, your
-        sign-ins, the apps you connect and the diagrams you save.
+        Signed in as <strong>{account.email}</strong>. <a href={`${BASE}privacy/`}>What is kept about you</a>
       </p>
       {deleting ? (
         <form

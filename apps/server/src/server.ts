@@ -6,6 +6,7 @@ import { createServer, type AddressInfo } from "node:net";
 import { dirname, join } from "node:path";
 import { createApp, defaultLimits, type Limits } from "./app.ts";
 import { createAuth, type AuthOptions } from "./auth.ts";
+import { backUpDaily, type BackupOptions } from "./backup.ts";
 import type { Mail } from "./mail.ts";
 import { SheetStore } from "./store.ts";
 
@@ -22,9 +23,16 @@ export interface ServerOptions extends Partial<Pick<AuthOptions, "sendMail" | "g
   view?: string;
   limits?: Partial<Limits>;
   trustProxy?: boolean;
+  /** Copies the database once a day. */
+  backups?: BackupOptions;
+  /** Who runs this copy, and how to reach them. Shown on the privacy page. */
+  operator?: string;
+  contact?: string;
   /** For development and tests: keeps mail here instead of sending it. */
   outbox?: Mail[];
 }
+
+const HOUR = 60 * 60 * 1000;
 
 /** Signs cookies. Made once and kept beside the database, unless one is given. */
 function keepSecret(database: string): string {
@@ -46,7 +54,7 @@ function freePort(host: string): Promise<number> {
 }
 
 export async function startServer(options: ServerOptions) {
-  const { database, host = "127.0.0.1", limits, outbox, github, blockedDomains, site, view, trustProxy } = options;
+  const { database, host = "127.0.0.1", limits, outbox, github, blockedDomains, site, view, trustProxy, backups, operator, contact } = options;
   const port = options.port || (await freePort(host));
   const url = (options.url ?? `http://localhost:${port}`).replace(/\/+$/, "");
   if (database !== ":memory:") mkdirSync(dirname(database), { recursive: true });
@@ -67,6 +75,7 @@ export async function startServer(options: ServerOptions) {
     auth,
     url,
     outbox,
+    about: { operator: operator ?? null, contact: contact ?? null, backupDays: backups?.keepDays ?? 0 },
     site,
     view: view && existsSync(view) ? readFileSync(view, "utf8") : undefined,
     limits,
@@ -76,14 +85,32 @@ export async function startServer(options: ServerOptions) {
     const starting = serve({ fetch: app.fetch, port, hostname: host }, () => resolve(starting)) as Server;
     starting.once("error", reject);
   });
+  // Checked every hour, so a server that was off at midnight still gets its daily backup.
+  let upkeep = Promise.resolve();
+  const keepUp = () => {
+    upkeep = upkeep
+      .then(async () => {
+        auth.tidy();
+        if (backups) await backUpDaily(store.db, database, backups);
+      })
+      .catch((error) => console.error("Daily upkeep failed:", error));
+  };
+  keepUp();
+  const timer = setInterval(keepUp, HOUR);
+  timer.unref();
   return {
     port,
     url,
+    /** For tests. */
+    db: store.db,
+    tidy: auth.tidy,
     async close() {
       const closed = new Promise((resolve) => server.close(resolve));
       server.closeAllConnections();
       await closed;
       await closeApp();
+      clearInterval(timer);
+      await upkeep;
       store.close();
     },
   };

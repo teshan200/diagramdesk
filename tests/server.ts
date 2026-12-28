@@ -6,6 +6,8 @@ await startServer({
   database: ":memory:",
   port: 4173,
   outbox: [],
+  operator: "Test Operator",
+  contact: "privacy@example.org",
   view: fileURLToPath(new URL("../apps/server/dist/view.js", import.meta.url)),
   // Stands in for the page where a chat app describes itself.
   fetchAppDetails: async (input) =>

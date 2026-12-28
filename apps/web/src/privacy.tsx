@@ -1,0 +1,182 @@
+import "@fontsource-variable/atkinson-hyperlegible-next";
+import "./styles.css";
+import "./account.css";
+import { StrictMode, useEffect, useState, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import { BASE, hasServer, send } from "./api.ts";
+
+/** Change this together with the text below. */
+const CHANGED = "28 December 2026";
+const ISSUES = "https://github.com/teshan200/diagramdesk/issues";
+
+interface About {
+  operator: string | null;
+  contact: string | null;
+  backupDays: number;
+}
+interface Ways {
+  email: boolean;
+  github: boolean;
+}
+
+function Contact({ contact }: { contact: string }) {
+  if (/^https?:\/\//.test(contact)) return <a href={contact}>{contact}</a>;
+  return contact.includes("@") ? <a href={`mailto:${contact}`}>{contact}</a> : contact;
+}
+
+function Kept({ what, children }: { what: string; children: ReactNode }) {
+  return (
+    <div>
+      <dt>{what}</dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}
+
+const inThisBrowser = (
+  <p>
+    Drawings are made in your browser. The code you type is not sent anywhere. Your last sheet is kept in this browser, so it is
+    there when you come back. Clearing this site's data in your browser removes it.
+  </p>
+);
+
+/** The copy on GitHub Pages, which only serves files. */
+function WithoutServer() {
+  return (
+    <>
+      <p>This copy of Diagram Desk has no accounts and no server of its own.</p>
+      {inThisBrowser}
+      <p>
+        There are no cookies, ads or visitor statistics. GitHub hosts these pages, and{" "}
+        <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages">
+          records the IP addresses of visitors
+        </a>{" "}
+        for security. Diagram Desk does not see them.
+      </p>
+      <p>
+        Questions can go to the <a href={ISSUES}>project's issues on GitHub</a>, which are public.
+      </p>
+    </>
+  );
+}
+
+function WithServer({ about, ways }: { about: About; ways: Ways }) {
+  const { operator, contact, backupDays } = about;
+  return (
+    <>
+      <p>
+        {operator ? `This site is run by ${operator}. ` : ""}
+        {contact ? (
+          <>
+            For questions, or a copy of what is kept about you, write to <Contact contact={contact} />.
+          </>
+        ) : (
+          "Whoever runs this copy of Diagram Desk has not given an address for questions yet."
+        )}
+      </p>
+
+      <section aria-labelledby="without">
+        <h3 id="without">Without an account</h3>
+        {inThisBrowser}
+        <p>
+          There are no ads, no visitor statistics and no cookies until you sign in. The server uses your IP address to slow down
+          abuse. It holds the address in memory for a few minutes and does not save it. The company that hosts the server may
+          keep its own records of visits.
+        </p>
+      </section>
+
+      <section aria-labelledby="with">
+        <h3 id="with">With an account</h3>
+        <dl className="kept">
+          <Kept what="Email address">
+            For signing in{ways.email && ", confirming your account and choosing a new password"}. Kept until you delete your
+            account. People you share with never see it.
+          </Kept>
+          {ways.email && (
+            <Kept what="Password">Kept in scrambled form only. Nobody can read it back, including whoever runs this site.</Kept>
+          )}
+          {ways.github && (
+            <Kept what="GitHub account number">
+              Only if you sign in with GitHub. GitHub also sends your name and picture, which are not kept. Diagram Desk cannot
+              open your repositories.
+            </Kept>
+          )}
+          <Kept what="Sign-ins">
+            One cookie keeps you signed in. It runs out 30 days after your last visit, or when you sign out.
+          </Kept>
+          <Kept what="Diagrams">
+            What you save, with earlier versions, their times and who made them. Kept until you delete the diagram.
+          </Kept>
+          <Kept what="Connected apps">The name of each app you allow, and when. Kept until you disconnect it.</Kept>
+        </dl>
+        {ways.email && <p>A new account whose email address is not confirmed is deleted after about a week.</p>}
+      </section>
+
+      <section aria-labelledby="who">
+        <h3 id="who">Who can see your diagrams</h3>
+        <ul>
+          <li>Only you, until you share one.</li>
+          <li>With a view link, anyone who has it can see the diagram as it is now.</li>
+          <li>With an edit link, people can also see earlier versions, including text you have since removed.</li>
+          <li>
+            If you connect Claude or ChatGPT, the diagrams it opens go to Anthropic or OpenAI. Their own privacy terms apply
+            there.
+          </li>
+          <li>Diagrams are not encrypted on the server, so whoever runs it could read them. Do not put passwords in a diagram.</li>
+        </ul>
+        <p>
+          Nothing is sold or used for advertising.
+          {ways.email && " The mail service that delivers sign-in messages receives your email address. If a message cannot be delivered, the address may also appear in the server's error log."}
+        </p>
+      </section>
+
+      <section aria-labelledby="delete">
+        <h3 id="delete">Deleting</h3>
+        <p>
+          You can delete a diagram, or your whole account, under <a href={`${BASE}account/`}>My diagrams</a>. It is gone from
+          the site at once, with its history.
+          {backupDays > 0 && ` Backup copies are kept for about ${backupDays} days, and then it is gone from those too.`}
+        </p>
+        <p>
+          Changes you made to other people's diagrams stay in them, no longer connected to you. Copies that others made of your
+          diagrams stay with them.
+        </p>
+      </section>
+    </>
+  );
+}
+
+function PrivacyPage() {
+  const [facts, setFacts] = useState<{ about: About; ways: Ways } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => {
+    if (!hasServer) return;
+    Promise.all([send<About>("GET", "about"), send<Ways>("GET", "options")]).then(
+      ([about, ways]) => setFacts({ about, ways }),
+      (error: Error) => setProblem(error.message),
+    );
+  }, []);
+  return (
+    <>
+      <header className="bar">
+        <h1>
+          <a href={BASE}>Diagram Desk</a>
+        </h1>
+        <a className="bar-button bar-end" href={`${BASE}edit/`}>
+          Editor
+        </a>
+      </header>
+      <main className="account connect">
+        <h2>Privacy</h2>
+        <p>What this site keeps about you, who can see it, and how to remove it. Last changed {CHANGED}.</p>
+        {!hasServer ? <WithoutServer /> : facts ? <WithServer {...facts} /> : problem && <p role="alert">{problem}</p>}
+      </main>
+    </>
+  );
+}
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <PrivacyPage />
+  </StrictMode>,
+);

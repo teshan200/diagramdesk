@@ -105,6 +105,20 @@ describe("email and password", () => {
   });
 });
 
+test("sign-ups nobody confirmed, and old sessions, are deleted", async () => {
+  const { member, person, signUp, server } = await world();
+  await member("ann@example.org");
+  await signUp(person(), "never@example.org");
+  const left = (table: string) => server.db.prepare(`SELECT count(*) AS n FROM "${table}"`).get()!.n;
+  const day = 24 * 60 * 60 * 1000;
+  server.tidy(Date.now() + 6 * day);
+  expect([left("user"), left("account"), left("session")]).toEqual([2, 2, 1]);
+  server.tidy(Date.now() + 8 * day);
+  expect([left("user"), left("account"), left("session")]).toEqual([1, 1, 1]);
+  server.tidy(Date.now() + 31 * day);
+  expect([left("user"), left("session")]).toEqual([1, 0]);
+});
+
 describe("GitHub", () => {
   const github = { clientId: "id", clientSecret: "secret" };
   /** Stands in for github.com, and lets every other request through. */
@@ -125,6 +139,16 @@ describe("GitHub", () => {
     const back = await who.send(`/api/auth/callback/github?code=abc&state=${state}`);
     return back.headers.get("location")!;
   }
+
+  test("keeps no name, picture, address, browser or GitHub access", async () => {
+    const { person, server } = await world({ github });
+    pretend("dev@example.org");
+    expect(await viaGitHub(person())).toBe("/account/");
+    const rows = (table: string) => server.db.prepare(`SELECT * FROM "${table}"`).all();
+    expect(rows("user")).toMatchObject([{ email: "dev@example.org", name: "", image: null }]);
+    expect(rows("account")).toMatchObject([{ providerId: "github", accountId: "7", accessToken: null, refreshToken: null, idToken: null, scope: null }]);
+    expect(rows("session")).toMatchObject([{ ipAddress: null, userAgent: null }]);
+  });
 
   test("signs in, and again later as the same person", async () => {
     const { person } = await world({ github });

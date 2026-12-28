@@ -41,6 +41,8 @@ export interface ConnectedApp {
 /** The one thing a connected app can be allowed: reading and changing diagrams. */
 const SCOPE = "diagrams";
 const MINUTES = 60;
+/** Sign-ups that were never confirmed are deleted after this. */
+const UNCONFIRMED_DAYS = 7;
 const THROWAWAY = "Temporary email addresses cannot be used here. Use one you will keep.";
 
 export async function createAuth(given: AuthOptions) {
@@ -136,9 +138,18 @@ export async function createAuth(given: AuthOptions) {
     ],
     socialProviders: github ? { github } : {},
     account: {
-      // Diagram Desk only needs to know who someone is, so GitHub tokens are not kept.
       updateAccountOnSignIn: false,
       encryptOAuthTokens: true,
+    },
+    // The library keeps more than this site uses. What is never stored cannot leak.
+    databaseHooks: {
+      user: { create: { before: async (user) => ({ data: { ...user, name: "", image: null } }) } },
+      session: { create: { before: async (session) => ({ data: { ...session, ipAddress: null, userAgent: null } }) } },
+      account: {
+        create: {
+          before: async (account) => ({ data: { ...account, accessToken: null, refreshToken: null, idToken: null, scope: null } }),
+        },
+      },
     },
     hooks: {
       // The rule under "user" also covers this, but there the refusal looks like a
@@ -228,6 +239,15 @@ export async function createAuth(given: AuthOptions) {
     /** What an app calls itself. */
     appName: (client: string) => String(db.prepare(`SELECT "name" FROM "oauthClient" WHERE "clientId" = ?`).get(client)?.name ?? ""),
     disconnect,
+    /** Deletes what has run out, and sign-ups nobody confirmed. */
+    tidy(now = Date.now()) {
+      for (const table of ["session", "verification", "oauthAccessToken", "oauthRefreshToken"]) {
+        db.prepare(`DELETE FROM "${table}" WHERE "expiresAt" < ?`).run(new Date(now).toISOString());
+      }
+      db.prepare(`DELETE FROM "user" WHERE "emailVerified" = 0 AND "createdAt" < ?`).run(
+        new Date(now - UNCONFIRMED_DAYS * 24 * 60 * MINUTES * 1000).toISOString(),
+      );
+    },
     handler: (request: Request) => auth.handler(request),
     /** The id of whoever sent this request, or null. */
     async userId(headers: Headers): Promise<string | null> {

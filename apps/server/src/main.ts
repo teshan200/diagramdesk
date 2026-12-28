@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { smtp } from "./mail.ts";
 import { startServer } from "./server.ts";
-import { githubFrom, listFrom } from "./settings.ts";
+import { githubFrom, listFrom, storageFrom } from "./settings.ts";
 
 const fromRoot = (path: string) => fileURLToPath(new URL(`../../../${path}`, import.meta.url));
 
@@ -11,14 +11,18 @@ if (!existsSync(site)) {
   console.error("The website is not built yet. Run: npm run build");
   process.exit(1);
 }
-const { AUTH_SECRET, BLOCKED_EMAIL_DOMAINS, DATABASE, HOST, MAIL_FROM, PORT, PUBLIC_URL, SMTP_URL, TRUST_PROXY } = process.env;
+const { AUTH_SECRET, BLOCKED_EMAIL_DOMAINS, CONTACT, HOST, MAIL_FROM, OPERATOR, PORT, PUBLIC_URL, SMTP_URL, TRUST_PROXY } = process.env;
 if (SMTP_URL && !MAIL_FROM) {
   console.error("SMTP_URL is set, so MAIL_FROM is needed too.");
   process.exit(1);
 }
 const github = githubFrom(process.env);
+const { database, folder, keepDays } = storageFrom(process.env);
 const server = await startServer({
-  database: DATABASE || fromRoot("data/sheets.db"),
+  database,
+  backups: keepDays ? { folder, keepDays } : undefined,
+  operator: OPERATOR || undefined,
+  contact: CONTACT || undefined,
   host: HOST || undefined,
   port: Number(PORT || 8080),
   url: PUBLIC_URL || undefined,
@@ -32,6 +36,8 @@ const server = await startServer({
 });
 console.log(`Diagram Desk is at ${server.url}`);
 if (!SMTP_URL) console.warn("Email sign-in is off, because SMTP_URL is not set.");
+if (!keepDays) console.warn("Backups are off, because BACKUP_DAYS is 0.");
+if (!CONTACT) console.warn("The privacy page cannot say who to ask, because CONTACT is not set.");
 if (!github) console.warn("GitHub sign-in is off, because GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET are not set.");
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => void server.close().then(() => process.exit(0)));

@@ -14,6 +14,8 @@ const api = await startServer({
   port: 0,
   url: "http://localhost:5173",
   outbox: [],
+  operator: process.env.OPERATOR || undefined,
+  contact: process.env.CONTACT || undefined,
   view: fromRoot("apps/server/dist/view.js"),
   github: githubFrom(process.env),
   blockedDomains: listFrom(process.env.BLOCKED_EMAIL_DOMAINS),
