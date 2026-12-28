@@ -4,12 +4,12 @@ import { codeLines, readDeclaration, scanLine, type Name } from "./scan.ts";
 /** The outcome of an action on the drawing: new code, or the reason it cannot be done. */
 export type EditResult = { source: string; line: number } | { refused: string };
 
-const refuse = (refused: string): EditResult => ({ refused });
+export const refuse = (refused: string): EditResult => ({ refused });
 const plainName = /^[\p{L}_][\p{L}\p{N}_]*$/u;
 const quote = (text: string) => `"${text}"`;
 
 /** PlantUML writes nested parts as "Package.Part". The code only has "Part". */
-function findId(lines: string[], type: DiagramType, qualified: string): string | null {
+export function findId(lines: string[], type: DiagramType, qualified: string): string | null {
   const code = codeLines(lines);
   const tail = qualified.slice(qualified.lastIndexOf(".") + 1);
   for (const id of new Set([qualified, tail])) {
@@ -19,7 +19,7 @@ function findId(lines: string[], type: DiagramType, qualified: string): string |
   return null;
 }
 
-function findDeclaration(lines: string[], type: DiagramType, id: string) {
+export function findDeclaration(lines: string[], type: DiagramType, id: string) {
   const code = codeLines(lines);
   for (const [line, text] of lines.entries()) {
     const found = code[line] ? readDeclaration(text, type) : null;
@@ -37,11 +37,11 @@ function rewrap(name: Name, text: string) {
 }
 
 /** Labels already sitting next to an "as" are display text, not references. */
-function isDisplayText(names: Name[], at: number) {
+export function isDisplayText(names: Name[], at: number) {
   return names[at]!.raw !== names[at]!.text && (names[at + 1]?.text === "as" || names[at - 1]?.text === "as");
 }
 
-function cleanText(text: string) {
+export function cleanText(text: string) {
   return text.replace(/\s*[\r\n]+\s*/g, " ").trim();
 }
 
@@ -159,7 +159,7 @@ const arrows: Record<DiagramType, ArrowKind[]> = {
 export const arrowsFor = (type: DiagramType): ArrowKind[] => arrows[type];
 
 /** How other lines should refer to a part, such as `Desk`, `[Logger]` or `"Web App"`. */
-function reference(lines: string[], type: DiagramType, qualified: string): string | null {
+export function reference(lines: string[], type: DiagramType, qualified: string): string | null {
   const id = findId(lines, type, qualified);
   if (id === null) return null;
   const declared = findDeclaration(lines, type, id);
@@ -172,22 +172,28 @@ function reference(lines: string[], type: DiagramType, qualified: string): strin
   return null;
 }
 
+/** Where a new last line goes. */
+export function endOf(lines: string[]): number {
+  let at = lines.findIndex((line) => /^\s*@end/.test(line));
+  if (at < 0) at = lines.length;
+  while (at > 0 && !lines[at - 1]!.trim()) at--;
+  return at;
+}
+
 export function connectParts(source: string, type: DiagramType, from: string, to: string, arrow: string): EditResult {
   const lines = source.split("\n");
   const start = reference(lines, type, from);
   const end = reference(lines, type, to);
   if (!start || !end) return refuse("One of these is made by the code around it. Connect them in the code.");
-  let at = lines.findIndex((line) => /^\s*@end/.test(line));
-  if (at < 0) at = lines.length;
-  while (at > 0 && !lines[at - 1]!.trim()) at--;
+  const at = endOf(lines);
   lines.splice(at, 0, `${start} ${arrow} ${end}`);
   return { source: lines.join("\n"), line: at };
 }
 
-/** How many lines belong to a message: itself and any notes hung on it. */
-function messageLength(lines: string[], line: number) {
+/** How many lines belong to an arrow: itself and any notes hung on it. */
+export function messageLength(lines: string[], line: number) {
   let end = line + 1;
-  while (/^\s*[hr]?note\s+(?:left|right|top|bottom)\b(?!\s+of\b)/i.test(lines[end] ?? "")) {
+  while (/^\s*[hr]?note\s+(?:(?:left|right|top|bottom)\b(?!\s+of\b)|on\s+link\b)/i.test(lines[end] ?? "")) {
     if (!lines[end]!.includes(":")) {
       while (end < lines.length - 1 && !/^\s*end\s?[hr]?note\b/i.test(lines[end]!)) end++;
     }

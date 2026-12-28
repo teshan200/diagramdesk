@@ -146,6 +146,64 @@ test("the keyboard alone can rename, connect and reorder", async ({ page }) => {
   await expect.poll(() => saved(page)).toContain("Ann -> Bob\n@enduml");
 });
 
+test("a shape takes a colour from the menu and stays selected", async ({ page }) => {
+  await open(page, shapes);
+  await part(page, "Cat").click();
+  await page.getByRole("button", { name: "Colour" }).click();
+  await expect(page.getByRole("menuitemradio", { name: "No colour" })).toBeFocused();
+  await page.getByRole("menuitemradio", { name: "Green" }).click();
+  await expect.poll(() => saved(page)).toBe(shapes.replace("class Cat", "class Cat #CFE3C4"));
+  await page.getByRole("button", { name: "Colour" }).click();
+  await expect(page.getByRole("menuitemradio", { name: "Green" })).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("menuitemradio", { name: "No colour" }).click();
+  await expect.poll(() => saved(page)).toBe(shapes);
+});
+
+test("an arrow takes a colour and a note", async ({ page }) => {
+  await open(page, talk);
+  await message(page, "second").click();
+  await page.getByRole("button", { name: "Colour" }).click();
+  await page.getByRole("menuitemradio", { name: "Blue" }).click();
+  await expect.poll(() => saved(page)).toContain("Bob -[#2F7199]> Cy : second");
+  await page.getByRole("button", { name: "Add note" }).click();
+  await page.getByLabel("Note", { exact: true }).fill("quietly");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => saved(page)).toContain("Cy : second\nnote right : quietly\n");
+  await expect(page.locator(".drawing text", { hasText: "quietly" })).toBeVisible();
+});
+
+test("a note can be added to a shape and deleted again", async ({ page }) => {
+  await open(page, shapes);
+  await part(page, "Dog").click();
+  await page.getByRole("button", { name: "Add note" }).click();
+  await page.getByLabel("Note", { exact: true }).fill("Barks");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => saved(page)).toContain("note right of Dog : Barks\n@enduml");
+  await page.keyboard.press("Escape");
+  await page.locator(".drawing text", { hasText: "Barks" }).click();
+  await expect(page.getByRole("toolbar", { name: "Edit selection" }).getByRole("button")).toHaveText(["Delete"]);
+  await page.getByRole("button", { name: "Delete" }).click();
+  await expect.poll(() => saved(page)).toBe(shapes);
+});
+
+test("the Delete key removes a shape with its arrows, and one undo brings them back", async ({ page }) => {
+  await open(page, talk);
+  await part(page, "Bob").click();
+  await page.keyboard.press("Delete");
+  await expect.poll(() => saved(page)).toBe("@startuml\nactor Ann\nparticipant Cy\nCy -> Ann : third\n@enduml");
+  await expect(page.getByRole("status").filter({ hasText: "Deleted Bob" })).toHaveText("Deleted Bob with 2 arrows. Undo brings it all back.");
+  await expect(page.getByRole("toolbar", { name: "Edit selection" })).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => saved(page)).toBe(talk);
+});
+
+test("the last shape cannot be deleted", async ({ page }) => {
+  await open(page, "@startuml\nclass Cat\n@enduml");
+  await part(page, "Cat").click();
+  await page.keyboard.press("Delete");
+  await expect(page.getByRole("alert")).toHaveText("This is the last part, and a drawing cannot be empty.");
+});
+
 test("dragging empty paper still pans", async ({ page }) => {
   await open(page, talk);
   const before = await middle(part(page, "Ann"));
@@ -164,6 +222,7 @@ test("the tools stay on the sheet on a phone", async ({ page }) => {
     const tools = (await page.getByRole("toolbar", { name: "Edit selection" }).boundingBox())!;
     const sheet = (await page.locator(".viewport").boundingBox())!;
     expect(tools.x).toBeGreaterThanOrEqual(sheet.x);
+    expect(tools.y).toBeGreaterThanOrEqual(sheet.y);
     expect(tools.x + tools.width).toBeLessThanOrEqual(sheet.x + sheet.width);
     await page.keyboard.press("Escape");
   }

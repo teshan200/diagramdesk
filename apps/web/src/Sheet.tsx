@@ -26,7 +26,7 @@ interface Props {
   status: string | null;
   /** Set when the sheet sits in a page that scrolls. Zooming then needs Ctrl. */
   inPage?: boolean;
-  /** Turns on renaming, connecting and reordering. */
+  /** Turns on the tools for changing the drawing itself. */
   editing?: Editing;
   activeLine: number | null;
   hoverLine: number | null;
@@ -329,6 +329,8 @@ export function Sheet(props: Props) {
       ArrowDown: () => pan(0, -48),
       Enter: () => editPart(false),
       F2: () => editPart(true),
+      Delete: tools.remove,
+      Backspace: tools.remove,
       Escape: tools.close,
     };
     const action = keys[event.key];
@@ -352,7 +354,7 @@ export function Sheet(props: Props) {
       data-in-page={inPage || undefined}
       data-panning={panning || undefined}
       role="application"
-      aria-label={`${label}. Arrow keys move the sheet, plus and minus zoom, zero fits it.${editing ? " Enter edits the part on the current line of code." : ""}`}
+      aria-label={`${label}. Arrow keys move the sheet, plus and minus zoom, zero fits it.${editing ? " Enter edits the part on the current line of code, Delete removes it." : ""}`}
       tabIndex={0}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}

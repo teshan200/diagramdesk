@@ -13,6 +13,8 @@ export interface ScannedLine {
   /** Where the ":" of a label sits, if the line has one. */
   labelAt: number | null;
   hasArrow: boolean;
+  /** Where the line of the arrow starts, after any head on its left. */
+  arrowAt: number | null;
 }
 
 const keyword =
@@ -30,7 +32,8 @@ const bracketed: DiagramType[] = ["usecase", "component", "other"];
 export function scanLine(line: string, type: DiagramType): ScannedLine {
   const names: Name[] = [];
   let hasArrow = false;
-  if (notParts.test(line)) return { names, labelAt: null, hasArrow };
+  let arrowAt: number | null = null;
+  if (notParts.test(line)) return { names, labelAt: null, hasArrow, arrowAt };
   let at = keyword.exec(line)?.[0].length ?? 0;
   let afterName = false;
   const add = (text: string, length: number) => {
@@ -47,17 +50,18 @@ export function scanLine(line: string, type: DiagramType): ScannedLine {
     else if (bracketed.includes(type) && (match = /^\(([^()]+)\)/.exec(rest))) add(match[1]!, match[0].length);
     else if (!afterName && bracketed.includes(type) && (match = /^:([^:]+):(?=\s|$)/.exec(rest))) add(match[1]!, match[0].length);
     else if (rest.startsWith("::")) at += 2;
-    else if (rest[0] === ":") return { names, labelAt: at, hasArrow };
+    else if (rest[0] === ":") return { names, labelAt: at, hasArrow, arrowAt };
     else if ((match = /^<<.*?>>|^#\w+/.exec(rest))) at += match[0].length;
     else if (/^[ox](?=[-.])/.test(rest)) at += 1;
     else if ((match = arrow.exec(rest))) {
+      arrowAt ??= at;
       at += match[0].length;
       hasArrow = true;
       afterName = false;
     } else if ((match = /^[\p{L}\p{N}_]+/u.exec(rest))) add(match[0], match[0].length);
     else at += 1;
   }
-  return { names, labelAt: null, hasArrow };
+  return { names, labelAt: null, hasArrow, arrowAt };
 }
 
 /** Marks which lines hold parts of the diagram, not comments, notes or class members. */

@@ -6,6 +6,10 @@ export {
   type ArrowKind, type EditResult,
 } from "./edit.ts";
 export {
+  addNote, colourOf, coloursFor, deleteArrow, deletePart, isNote, setColour,
+  type Colour, type Deleted, type Target,
+} from "./shape.ts";
+export {
   clashesIn, diffLines, followLine, joinMerged, merge,
   type Change, type Clash, type Merged,
 } from "./merge.ts";

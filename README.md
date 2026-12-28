@@ -14,8 +14,9 @@ Everything is drawn in your browser. No account is needed. A diagram goes to a s
 - Point at a shape to see its line of code. Click it to go there. The line you are on is marked in red on the drawing.
 - Double-click a name or an arrow to change its words. A rename updates every line that uses the name.
 - Drag the arrow handle beside a shape to another shape to connect them.
+- Click a shape or an arrow to colour it, add a note or delete it. Deleting a shape takes its arrows and notes along, and one undo brings them back.
 - In sequence diagrams, drag messages up and down and participants left and right.
-- With the sheet focused, Enter opens the tools for the current line and F2 renames. No mouse needed.
+- With the sheet focused, Enter opens the tools for the current line, F2 renames and Delete removes. No mouse needed.
 - When the code breaks, the last good drawing stays up and the broken line is named.
 - Insert buttons that match the kind of diagram you are drawing.
 - Starters for sequence, class, state, activity, component, use case, entity relation and mind map diagrams.

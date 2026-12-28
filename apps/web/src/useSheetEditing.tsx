@@ -1,14 +1,20 @@
 import {
+  addNote,
   arrowLabel,
   arrowsFor,
+  colourOf,
   connectParts,
+  deleteArrow,
+  deletePart,
   diffLines,
   followLine,
+  isNote,
   moveMessage,
   orderParticipants,
   partName,
   renamePart,
   setArrowLabel,
+  setColour,
   type DiagramType,
   type EditResult,
 } from "@diagramdesk/puml";
@@ -48,6 +54,7 @@ type Gesture =
   | { kind: "participant"; name: string; slot: number }
   | { kind: "connect"; from: string; to: string | null; at: Point };
 
+const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const middle = (box: Box): Point => ({ x: box.left + box.width / 2, y: box.top + box.height / 2 });
 
 /** Where a dragged item would land: 0 is before the first, n is after the last. */
@@ -65,7 +72,7 @@ export function useSheetEditing(
   const [hovered, setHovered] = useState<PartRef | null>(null);
   const [mode, setMode] = useState<Mode | null>(null);
   const [gesture, setGesture] = useState<Gesture | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ text: string; wrong: boolean } | null>(null);
   const [byKeyboard, setByKeyboard] = useState(false);
   const [boxes, setBoxes] = useState<{ selected: Box | null; hovered: Box | null }>({ selected: null, hovered: null });
   // What to select once the drawing catches up with an edit.
@@ -126,15 +133,16 @@ export function useSheetEditing(
     setMode(null);
   }, []);
 
-  function apply(result: EditResult, kind: PartRef["kind"], rename = false): boolean {
+  /** `kind` says what to select on the changed line. Null keeps the selection as it is. */
+  function apply(result: EditResult, kind: PartRef["kind"] | null, rename = false): boolean {
     if ("refused" in result) {
-      setNotice(result.refused);
+      setNotice({ text: result.refused, wrong: true });
       return false;
     }
     setNotice(null);
     setMode(null);
     if (result.source === editing!.source) return true;
-    next.current = { line: result.line, kind, rename };
+    next.current = kind && { line: result.line, kind, rename };
     editing!.onEdit(result.source, result.line);
     viewport.current!.focus({ preventScroll: true });
     return true;
@@ -142,6 +150,21 @@ export function useSheetEditing(
 
   function connect(from: string, to: string, arrow: string) {
     apply(connectParts(editing!.source, editing!.type, from, to, arrow), "arrow", true);
+  }
+
+  function remove() {
+    if (!editing || !ready || !selected) return;
+    const { source, type } = editing;
+    const line = Number(elementsOf(viewport.current!, selected)[0]?.getAttribute("data-source-line") ?? -1);
+    const result = selected.kind === "arrow" ? deleteArrow(source, type, selected.line) : deletePart(source, type, selected.name, line);
+    if (!apply(result, null) || "refused" in result) return;
+    close();
+    if (selected.kind === "part" && isNote(selected.name)) return;
+    // Say so when more went than the one thing that was picked.
+    const arrows = selected.kind === "part" ? result.arrows : 0;
+    const list = [arrows && count(arrows, "arrow"), result.notes && count(result.notes, "note")].filter(Boolean).join(" and ");
+    const what = selected.kind === "part" ? (text ?? selected.name) : "the arrow";
+    if (list) setNotice({ text: `Deleted ${what} with ${list}. Undo brings it all back.`, wrong: false });
   }
 
   function moveMessageTo(line: number, slot: number) {
@@ -248,6 +271,9 @@ export function useSheetEditing(
   const handleBox = handleFor === hovered ? boxes.hovered : boxes.selected;
   const showHandle = ready && handleFor && handleBox && !gesture && !mode && arrowsFor(editing!.type).length > 0;
 
+  const row = editing?.type === "sequence" && selected?.kind === "part" && viewport.current ? participantsInOrder(viewport.current) : [];
+  const rowTop = Math.min(boxes.selected?.top ?? 0, ...row.map((participant) => participant.box.top));
+
   const layer = editing && (
     <>
       {showHandle && (
@@ -268,9 +294,11 @@ export function useSheetEditing(
           type={editing.type}
           selected={selected}
           box={boxes.selected}
+          rowTop={rowTop}
           bounds={bounds}
           mode={mode}
           text={text}
+          colour={colourOf(editing.source, editing.type, selected)}
           targets={viewport.current ? partNames(viewport.current) : []}
           byKeyboard={byKeyboard}
           onMode={(value) => {
@@ -284,14 +312,17 @@ export function useSheetEditing(
           }
           onConnect={(to, arrow) => selected.kind === "part" && connect(selected.name, to, arrow)}
           onMove={move}
+          onColour={(colour) => apply(setColour(editing.source, editing.type, selected, colour), selected.kind === "arrow" ? "arrow" : null)}
+          onNote={(words) => apply(addNote(editing.source, editing.type, selected, words), null)}
+          onDelete={remove}
           onClose={() => {
             close();
             viewport.current!.focus({ preventScroll: true });
           }}
         />
       )}
-      <p className="sheet-notice" role="alert" hidden={!notice}>
-        {notice}
+      <p className="sheet-notice" role={notice?.wrong === false ? "status" : "alert"} hidden={!notice}>
+        {notice?.text}
       </p>
     </>
   );
@@ -300,6 +331,7 @@ export function useSheetEditing(
     layer,
     selected,
     select,
+    remove,
     close,
     hover: (ref: PartRef | null) => setHovered((old) => (sameRef(old, ref) ? old : ref)),
     startGesture,
