@@ -127,6 +127,9 @@
   width: 42%;
   font: 21px/1.25 var(--lettering);
 }
+.moves code {
+  font: 0.92em var(--mono);
+}
 .moves kbd {
   padding: 1px 6px;
   border: 1px solid var(--ink-soft);
@@ -232,67 +235,14 @@
 .contact a:not(:nth-child(3n + 1)) { border-left-width: 1px; }
 .contact a:nth-child(n + 4) { border-top-width: 1px; }
 
-/* Notes, revision table and title block, as in the corner of a real drawing */
-.closing {
-  display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+/* Title block, as in the corner of a real drawing */
+.imprint {
+  display: flex;
+  align-items: stretch;
   margin: 0 var(--gutter) var(--gutter);
   border: 1px solid var(--ink);
   background: var(--paper);
   color: var(--ink);
-}
-.notes,
-.revisions {
-  padding: 28px clamp(18px, 2.5vw, 36px) 36px;
-}
-.revisions {
-  border-left: 1px solid var(--ink);
-}
-.notes ol {
-  max-width: 36em;
-  margin: 18px 0 0;
-  padding-left: 1.6em;
-}
-.notes li {
-  margin-bottom: 10px;
-  padding-left: 6px;
-}
-.notes li::marker {
-  font-family: var(--lettering);
-}
-.notes code {
-  font: 0.92em var(--mono);
-}
-.revisions table {
-  width: 100%;
-  margin-top: 18px;
-  border-collapse: collapse;
-}
-.revisions :is(th, td) {
-  padding: 9px 12px 9px 0;
-  border-bottom: 1px solid var(--rule);
-  text-align: left;
-  vertical-align: top;
-}
-.revisions th {
-  color: var(--ink-soft);
-  font-size: 14px;
-  font-weight: 400;
-}
-.revisions td:last-child {
-  white-space: nowrap;
-}
-.revisions td:first-child {
-  width: 3em;
-  font-family: var(--lettering);
-  font-size: 20px;
-  line-height: 1.25;
-}
-.imprint {
-  display: flex;
-  grid-column: 1 / -1;
-  align-items: stretch;
-  border-top: 1px solid var(--ink);
 }
 .imprint p {
   margin: 0;
@@ -371,13 +321,6 @@
   }
   .contact a:is(:nth-child(2), :nth-child(5), :nth-child(7), :nth-child(9)) {
     border-left-width: 1px;
-  }
-  .closing {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .revisions {
-    border-top: 1px solid var(--ink);
-    border-left: 0;
   }
   .imprint {
     flex-wrap: wrap;

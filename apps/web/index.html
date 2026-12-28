@@ -50,7 +50,7 @@
           <h2 id="moves-title">Draw with the mouse, the keyboard or both</h2>
           <p>
             Everything you do on the drawing becomes ordinary PlantUML, and one undo takes it back. These work in the
-            <a href="edit/">editor</a>.
+            <a href="edit/">editor</a>. Activity diagrams and mind maps can only be changed in the code for now.
           </p>
         </div>
         <table>
@@ -65,6 +65,7 @@
             <tr><th scope="row">Start typing</th><td>The editor suggests words that fit the diagram, and the names of your own shapes.</td></tr>
             <tr><th scope="row">Press <kbd>Ctrl</kbd> <kbd>K</kbd></th><td>Find any action by typing its name, such as “export png”.</td></tr>
             <tr><th scope="row">Open a PlantUML link</th><td>Paste it under Open, and the diagram inside it appears. The link’s site is never contacted.</td></tr>
+            <tr><th scope="row">Export the drawing</th><td>Save it as SVG, PNG or a plain <code>.puml</code> file, or copy it as a PlantUML link.</td></tr>
           </tbody>
         </table>
       </section>
@@ -73,7 +74,10 @@
         <div class="hands-text">
           <h2 id="hands-title">One sheet, several hands</h2>
           <!-- with server -->
-          <p>Drawing needs no account. These do, except for viewing.</p>
+          <p>
+            Drawing needs no account and happens in your browser. A diagram goes to our server only if you save it.
+            Everything below needs an account, except viewing.
+          </p>
           <!-- end -->
           <!-- without server -->
           <p>
@@ -144,50 +148,13 @@
         </div>
       </section>
 
-      <section class="closing on-paper">
-        <div class="notes">
-          <h2>Notes</h2>
-          <ol>
-            <li>Drawings are made in your browser. A diagram goes to a server only if you save it to an account.</li>
-            <li>Without an account, the editor keeps your last sheet in this browser only.</li>
-            <li>If the code breaks, the last good drawing stays up and the bad line is named.</li>
-            <li>Files are plain <code>.puml</code>, so they open in any PlantUML tool. SVG, PNG and PlantUML links export too.</li>
-            <li>Activity diagrams and mind maps draw normally, but clicking their shapes does not find the code yet, so change those in the code.</li>
-            <li>C4 is built in, with its colours and icons. AWS, Azure and other icon libraries do not load yet.</li>
-          </ol>
-        </div>
-        <div class="revisions">
-          <h2>Revisions</h2>
-          <table>
-            <thead>
-              <tr><th scope="col">Rev</th><th scope="col">Change</th><th scope="col">State</th></tr>
-            </thead>
-            <tbody>
-              <tr><td>A</td><td>Live editor with linked code and drawing</td><td>Working</td></tr>
-              <tr><td>B</td><td>Changes made on the drawing itself</td><td>Working</td></tr>
-              <!-- with server -->
-              <tr><td>C</td><td>Accounts, sharing by link and editing together</td><td>Working</td></tr>
-              <tr><td>D</td><td>Draw with Claude and ChatGPT</td><td>In testing</td></tr>
-              <tr><td>E</td><td>Earlier versions of saved diagrams</td><td>Working</td></tr>
-              <!-- end -->
-              <!-- without server -->
-              <tr><td>C</td><td>Accounts, sharing by link and editing together</td><td>Needs the server</td></tr>
-              <tr><td>D</td><td>Draw with Claude and ChatGPT</td><td>Needs the server</td></tr>
-              <tr><td>E</td><td>Earlier versions of saved diagrams</td><td>Needs the server</td></tr>
-              <!-- end -->
-              <tr><td>F</td><td>C4 diagrams</td><td>Working</td></tr>
-              <tr><td>G</td><td>Azure and other icon libraries</td><td>Planned</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <footer class="imprint">
-          <p><span>Drawing</span>Diagram Desk</p>
-          <p><span>Licence</span><a href="https://github.com/teshan200/diagramdesk/blob/main/LICENSE">MIT</a></p>
-          <p><span>Drawn by</span><a href="https://github.com/teshan200">teshan200</a></p>
-          <p class="independent">Uses the PlantUML engine. An independent project, not affiliated with PlantUML. <a href="privacy/">Privacy</a></p>
-          <a class="action" href="edit/">Open the editor</a>
-        </footer>
-      </section>
+      <footer class="imprint on-paper">
+        <p><span>Drawing</span>Diagram Desk</p>
+        <p><span>Licence</span><a href="https://github.com/teshan200/diagramdesk/blob/main/LICENSE">MIT</a></p>
+        <p><span>Drawn by</span><a href="https://github.com/teshan200">teshan200</a></p>
+        <p class="independent">Uses the PlantUML engine. An independent project, not affiliated with PlantUML. <a href="privacy/">Privacy</a></p>
+        <a class="action" href="edit/">Open the editor</a>
+      </footer>
     </main>
   </body>
 </html>
