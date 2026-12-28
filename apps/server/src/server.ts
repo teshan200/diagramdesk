@@ -9,7 +9,7 @@ import { createAuth, type AuthOptions } from "./auth.ts";
 import type { Mail } from "./mail.ts";
 import { SheetStore } from "./store.ts";
 
-export interface ServerOptions extends Partial<Pick<AuthOptions, "sendMail" | "github" | "blockedDomains" | "secret">> {
+export interface ServerOptions extends Partial<Pick<AuthOptions, "sendMail" | "github" | "blockedDomains" | "secret" | "fetchAppDetails">> {
   /** Where accounts and sheets are kept, or ":memory:". */
   database: string;
   port: number;
@@ -18,6 +18,8 @@ export interface ServerOptions extends Partial<Pick<AuthOptions, "sendMail" | "g
   /** The address people type. Sign-in links in mail point here. */
   url?: string;
   site?: string;
+  /** The built script that shows drawings inside a chat. */
+  view?: string;
   limits?: Partial<Limits>;
   trustProxy?: boolean;
   /** For development and tests: keeps mail here instead of sending it. */
@@ -44,7 +46,7 @@ function freePort(host: string): Promise<number> {
 }
 
 export async function startServer(options: ServerOptions) {
-  const { database, host = "127.0.0.1", limits, outbox, github, blockedDomains, site, trustProxy } = options;
+  const { database, host = "127.0.0.1", limits, outbox, github, blockedDomains, site, view, trustProxy } = options;
   const port = options.port || (await freePort(host));
   const url = (options.url ?? `http://localhost:${port}`).replace(/\/+$/, "");
   if (database !== ":memory:") mkdirSync(dirname(database), { recursive: true });
@@ -56,10 +58,20 @@ export async function startServer(options: ServerOptions) {
     sendMail: outbox ? async (mail) => void outbox.push(mail) : options.sendMail,
     github,
     blockedDomains,
+    fetchAppDetails: options.fetchAppDetails,
     limited: limits?.auth ?? defaultLimits.auth,
     onUserDeleted: (id) => announceDeleted(store.removeUser(id)),
   });
-  const { app, announceDeleted } = createApp({ store, auth, url, outbox, site, limits, trustProxy });
+  const { app, announceDeleted, close: closeApp } = createApp({
+    store,
+    auth,
+    url,
+    outbox,
+    site,
+    view: view && existsSync(view) ? readFileSync(view, "utf8") : undefined,
+    limits,
+    trustProxy,
+  });
   const server = await new Promise<Server>((resolve, reject) => {
     const starting = serve({ fetch: app.fetch, port, hostname: host }, () => resolve(starting)) as Server;
     starting.once("error", reject);
@@ -71,6 +83,7 @@ export async function startServer(options: ServerOptions) {
       const closed = new Promise((resolve) => server.close(resolve));
       server.closeAllConnections();
       await closed;
+      await closeApp();
       store.close();
     },
   };

@@ -6,7 +6,18 @@ await startServer({
   database: ":memory:",
   port: 4173,
   outbox: [],
+  view: fileURLToPath(new URL("../apps/server/dist/view.js", import.meta.url)),
+  // Stands in for the page where a chat app describes itself.
+  fetchAppDetails: async (input) =>
+    Response.json({
+      client_id: input instanceof Request ? input.url : String(input),
+      client_name: "Test Assistant",
+      redirect_uris: ["https://assistant.example/callback"],
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+    }),
   site: fileURLToPath(new URL("../apps/web/dist", import.meta.url)),
   // Every test comes from this one computer.
-  limits: { auth: false, create: 1000, save: 10_000, read: 10_000, watch: 1000 },
+  limits: { auth: false, connector: 1000, create: 1000, save: 10_000, read: 10_000, watch: 1000 },
 });

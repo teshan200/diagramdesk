@@ -73,6 +73,22 @@ export async function send<T>(method: string, path: string, body?: unknown): Pro
   return answer;
 }
 
+export interface ConnectedApp {
+  id: string;
+  name: string;
+  since: number;
+}
+export const listApps = () => send<{ apps: ConnectedApp[] }>("GET", "apps").then(({ apps }) => apps);
+
+/** The site an app says it is. Its name is its own choice, but this part it cannot fake. */
+export const siteOf = (address: string) => {
+  try {
+    return new URL(address).host;
+  } catch {
+    return address;
+  }
+};
+
 let account: Promise<Account | null> | undefined;
 /** Who is signed in. Asked once per page. */
 export const whoAmI = () =>
@@ -116,14 +132,19 @@ export async function openSheet(id: string, key: string | null): Promise<OpenedS
 const NEXT = "diagramdesk:next";
 const NEXT_LASTS = 60 * 60 * 1000;
 
-/** Goes to the sign-in page, and comes back here afterwards. */
-export function signInAndReturn() {
+/** Remembers a place on this site to go to after signing in. */
+export function returnTo(to: string) {
   try {
     // A confirmation link opens in a new tab, so this cannot live in sessionStorage.
-    localStorage.setItem(NEXT, JSON.stringify({ to: location.pathname + location.hash, at: Date.now() }));
+    localStorage.setItem(NEXT, JSON.stringify({ to, at: Date.now() }));
   } catch {
     // They land on their diagrams instead.
   }
+}
+
+/** Goes to the sign-in page, and comes back here afterwards. */
+export function signInAndReturn() {
+  returnTo(location.pathname + location.hash);
   location.assign(`${BASE}account/`);
 }
 
@@ -134,7 +155,7 @@ export function takeReturn(): string | null {
     localStorage.removeItem(NEXT);
     if (typeof to !== "string" || Date.now() - at > NEXT_LASTS) return null;
     const target = new URL(to, location.origin);
-    return target.origin === location.origin && to.startsWith("/") ? target.pathname + target.hash : null;
+    return target.origin === location.origin && to.startsWith("/") ? target.pathname + target.search + target.hash : null;
   } catch {
     return null;
   }

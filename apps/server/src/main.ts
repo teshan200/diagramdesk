@@ -27,6 +27,7 @@ const server = await startServer({
   github,
   blockedDomains: listFrom(BLOCKED_EMAIL_DOMAINS),
   site,
+  view: fromRoot("apps/server/dist/view.js"),
   trustProxy: TRUST_PROXY === "1",
 });
 console.log(`Diagram Desk is at ${server.url}`);

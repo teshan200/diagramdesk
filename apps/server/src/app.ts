@@ -5,6 +5,7 @@ import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { streamSSE } from "hono/streaming";
 import { ADDRESS_HEADER, type Auth } from "./auth.ts";
+import { createConnector } from "./connector.ts";
 import { addressGroup, RateLimit } from "./limits.ts";
 import type { Mail } from "./mail.ts";
 import { MAX_SHEETS, type Access, type Role, type SharedSheet, type SheetStore } from "./store.ts";
@@ -19,12 +20,14 @@ export interface Limits {
   save: number;
   read: number;
   wrongKey: number;
+  /** Tool calls one account may make through connected apps. */
+  connector: number;
   /** Limits on signing in, signing up and sending mail. */
   auth: boolean;
   /** Live connections one address may hold open. */
   watch: number;
 }
-export const defaultLimits: Limits = { auth: true, create: 20, save: 240, read: 600, wrongKey: 30, watch: 40 };
+export const defaultLimits: Limits = { auth: true, connector: 60, create: 20, save: 240, read: 600, wrongKey: 30, watch: 40 };
 
 interface Options {
   store: SheetStore;
@@ -35,6 +38,8 @@ interface Options {
   outbox?: Mail[];
   /** The built website. Left out when Vite serves it. */
   site?: string;
+  /** The script that shows drawings inside a chat. */
+  view?: string;
   limits?: Partial<Limits>;
   /** Only when a proxy in front sets X-Forwarded-For. */
   trustProxy?: boolean;
@@ -62,7 +67,7 @@ const CONTENT_POLICY = [
 
 const DELETED: News = { event: "removed", message: "This sheet was deleted." };
 
-export function createApp({ store, auth, url, outbox, site, limits: custom, trustProxy = false }: Options) {
+export function createApp({ store, auth, url, outbox, site, view, limits: custom, trustProxy = false }: Options) {
   const limits = { ...defaultLimits, ...custom };
   const creates = new RateLimit(limits.create);
   const saves = new RateLimit(limits.save);
@@ -152,10 +157,24 @@ export function createApp({ store, auth, url, outbox, site, limits: custom, trus
   api.get("/options", (c) => c.json(auth.ways));
   if (outbox) api.get("/outbox", (c) => c.json(outbox));
 
-  api.on(["GET", "POST"], "/auth/*", (c) => {
+  const toAuth = (c: Context) => {
     const headers = new Headers(c.req.raw.headers);
     headers.set(ADDRESS_HEADER, addressOf(c));
     return auth.handler(new Request(c.req.raw, { headers }));
+  };
+  api.on(["GET", "POST"], "/auth/*", toAuth);
+
+  api.get("/apps", async (c) => {
+    const user = await userOf(c);
+    return user ? c.json({ apps: auth.connectedApps(user) }) : signInFirst(c);
+  });
+  api.post("/apps/disconnect", async (c) => {
+    const user = await userOf(c);
+    if (!user) return signInFirst(c);
+    const body = (await c.req.json().catch(() => null)) as { id?: unknown } | null;
+    if (typeof body?.id !== "string") return fail(c, 400, "Send the id of an app.");
+    auth.disconnect(user, body.id);
+    return c.json({ ok: true });
   });
 
   api.get("/sheets", async (c) => {
@@ -332,6 +351,23 @@ export function createApp({ store, auth, url, outbox, site, limits: custom, trus
   api.all("*", (c) => fail(c, 404, "There is nothing at this address."));
 
   app.route("/api", api);
+
+  const connector = createConnector({
+    store,
+    url,
+    view,
+    callsPerMinute: limits.connector,
+    onSaved: (sheet) => tell(sheet.id, { event: "sheet", sheet }),
+  });
+  const connected = auth.forConnectedApps(connector.fetch);
+  // Apps look here first, to learn where to send people to sign in.
+  app.get("/.well-known/*", toAuth);
+  app.all("/mcp", (c) => {
+    c.header("Cache-Control", "no-store");
+    if (!reads.allow(addressOf(c))) return tooMany(c);
+    return connected(c.req.raw);
+  });
+
   if (site) {
     app.get("/s/:id", serveStatic({ root: site, rewriteRequestPath: () => "/edit/index.html" }));
     app.use(
@@ -348,5 +384,6 @@ export function createApp({ store, auth, url, outbox, site, limits: custom, trus
     app,
     /** Tells anyone watching these sheets that they are gone. */
     announceDeleted: (ids: string[]) => ids.forEach((id) => tell(id, DELETED)),
+    close: () => connector.close(),
   };
 }

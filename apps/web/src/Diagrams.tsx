@@ -1,6 +1,9 @@
 import { typeNames } from "@diagramdesk/puml";
 import { useEffect, useState } from "react";
-import { ApiError, BASE, listSheets, send, viewLink, type Account, type ListedSheet } from "./api.ts";
+import {
+  ApiError, BASE, listApps, listSheets, send, siteOf, viewLink,
+  type Account, type ConnectedApp, type ListedSheet,
+} from "./api.ts";
 
 const day = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
@@ -81,8 +84,57 @@ export function Diagrams({ account }: { account: Account }) {
           </tbody>
         </table>
       )}
+      <Apps />
       <Settings account={account} />
     </>
+  );
+}
+
+function Apps() {
+  const [apps, setApps] = useState<ConnectedApp[] | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  useEffect(() => {
+    listApps().then(setApps, (error: Error) => setProblem(error.message));
+  }, []);
+
+  async function disconnect(app: ConnectedApp) {
+    try {
+      await send("POST", "apps/disconnect", { id: app.id });
+      setApps((old) => old!.filter((other) => other.id !== app.id));
+      setProblem(null);
+    } catch (error) {
+      setProblem((error as Error).message);
+    }
+  }
+
+  return (
+    <section className="settings" aria-labelledby="apps-title">
+      <h3 id="apps-title">Connected apps</h3>
+      {apps?.length ? (
+        <ul className="apps">
+          {apps.map((app) => (
+            <li key={app.id}>
+              <span>
+                <strong>{app.name}</strong> from {siteOf(app.id)}, since {day.format(app.since)}
+              </span>
+              <button type="button" aria-label={`Disconnect ${app.name}`} onClick={() => disconnect(app)}>
+                Disconnect
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>
+          Claude and ChatGPT can draw and edit your diagrams. <a href={`${BASE}connect/`}>How to connect them</a>
+        </p>
+      )}
+      {problem && (
+        <p className="problem-note" role="alert">
+          {problem}
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -118,7 +170,7 @@ function Settings({ account }: { account: Account }) {
       <h3 id="account-title">Account</h3>
       <p>
         Signed in as <strong>{account.email}</strong>. We keep your email address, a scrambled form of your password, your
-        sign-ins and the diagrams you save.
+        sign-ins, the apps you connect and the diagrams you save.
       </p>
       {deleting ? (
         <form

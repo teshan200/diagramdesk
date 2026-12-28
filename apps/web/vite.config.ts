@@ -24,6 +24,6 @@ export default defineConfig({
   build: {
     target: "es2022",
     chunkSizeWarningLimit: 5000,
-    rolldownOptions: { input: [page("index.html"), page("edit/index.html"), page("account/index.html")] },
+    rolldownOptions: { input: [page("index.html"), page("edit/index.html"), page("account/index.html"), page("allow/index.html"), page("connect/index.html")] },
   },
 });

@@ -33,7 +33,7 @@ function explain(code: string): string {
   }
 }
 
-export function SignIn({ token, error }: { token: string | null; error: string | null }) {
+export function SignIn({ forApp, token, error }: { forApp: boolean; token: string | null; error: string | null }) {
   const [step, setStep] = useState<Step>(token ? "reset" : "sign-in");
   const [ways, setWays] = useState<{ email: boolean; github: boolean } | null>(null);
   const [email, setEmail] = useState("");
@@ -110,7 +110,8 @@ export function SignIn({ token, error }: { token: string | null; error: string |
   return (
     <section className="sign-in" aria-labelledby="sign-in-title">
       <h2 id="sign-in-title">{titles[step]}</h2>
-      {entering && <p>With an account you can save diagrams, share them by link and edit together. Drawing needs no account.</p>}
+      {entering && forApp && <p>An app wants to use your Diagram Desk account. Sign in first. You choose what happens on the next page.</p>}
+      {entering && !forApp && <p>With an account you can save diagrams, share them by link and edit together. Drawing needs no account.</p>}
       {ways && !ways.email && !ways.github && <p role="alert">Accounts are not set up on this server yet.</p>}
       {ways?.github && entering && (
         <>

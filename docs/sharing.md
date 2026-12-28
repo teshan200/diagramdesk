@@ -24,8 +24,8 @@ People sign in with an email address and password, or with GitHub. [Better Auth]
 
 - An email address must be confirmed before it can be used.
 - Known temporary email services are refused. New ones appear all the time, so no list catches every one. Add more with `BLOCKED_EMAIL_DOMAINS`.
-- Changing a forgotten password signs out every device.
-- Deleting an account deletes the sheets it owns.
+- Changing a forgotten password signs out every device and disconnects every app.
+- Deleting an account deletes the sheets it owns and disconnects its apps.
 
 ## Live updates
 

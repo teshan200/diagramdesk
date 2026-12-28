@@ -71,6 +71,7 @@
   margin-top: 20px;
 }
 .switch button,
+.apps button,
 .diagrams button {
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -116,6 +117,88 @@
   margin-top: 56px;
   padding-top: 20px;
   border-top: 1px solid var(--rule);
+}
+.apps {
+  max-width: 62ch;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.apps li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+.allow {
+  max-width: 440px;
+}
+.allow dl {
+  margin: 0 0 18px;
+  border: 1px solid var(--ink);
+  background: var(--panel);
+}
+.allow dl div {
+  padding: 8px 12px;
+}
+.allow dl div + div {
+  border-top: 1px solid var(--rule);
+}
+.allow dt {
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+.allow dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.allow dd.app-name {
+  font: 22px/1.3 var(--lettering);
+}
+.allow ul,
+.connect ol {
+  margin: 0 0 18px;
+  padding-left: 22px;
+}
+.allow-buttons {
+  display: flex;
+  gap: 10px;
+  margin-top: 20px;
+}
+.allow-buttons button {
+  min-width: 110px;
+}
+.connect {
+  max-width: 62ch;
+}
+.connect section {
+  margin-top: 36px;
+  padding-top: 18px;
+  border-top: 1px solid var(--rule);
+}
+.connect li + li {
+  margin-top: 6px;
+}
+.copy-line {
+  display: flex;
+  margin: 6px 0 16px;
+}
+.copy-line input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--rule);
+  border-right: 0;
+  border-radius: 0;
+  background: var(--panel);
+  font: 14px var(--mono);
+}
+.copy-line button {
+  height: 40px;
+  min-width: 84px;
 }
 @media (max-width: 640px) {
   .account {

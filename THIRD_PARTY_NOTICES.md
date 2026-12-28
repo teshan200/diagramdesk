@@ -16,6 +16,9 @@ Diagram Desk is MIT licensed. It is built with these projects, which keep their 
 | [Nodemailer](https://nodemailer.com) | Sending mail | MIT-0 |
 | [mailchecker](https://github.com/FGRibreau/mailchecker) | Refusing temporary email addresses | MIT |
 | [disposable-email-domains-js](https://www.npmjs.com/package/disposable-email-domains-js) | Refusing temporary email addresses | CC0 1.0 |
+| [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk) | The connector | Apache 2.0 |
+| [MCP Apps](https://github.com/modelcontextprotocol/ext-apps) | Showing drawings in a chat | Apache 2.0 and MIT |
+| [Zod](https://zod.dev) | Checking tool input | MIT |
 | [React](https://react.dev) | Interface | MIT |
 | [DOMPurify](https://github.com/cure53/DOMPurify) | Cleaning SVG before display | Apache 2.0 or MPL 2.0 |
 | [fontkit](https://github.com/foliojs/fontkit) | Reading font files | MIT |

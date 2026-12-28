@@ -1,9 +1,10 @@
 import { Worker } from "node:worker_threads";
 
 export const MAX_SOURCE_BYTES = 100 * 1024;
+const MAX_WAITING = 30;
 
 export class RenderError extends Error {
-  readonly reason: "too-large" | "timeout" | "engine";
+  readonly reason: "too-large" | "timeout" | "busy" | "engine";
   constructor(reason: RenderError["reason"], message: string) {
     super(message);
     this.name = "RenderError";
@@ -41,6 +42,9 @@ export class ServerRenderer {
     if (this.#closed) return Promise.reject(new RenderError("engine", "The renderer is closed."));
     if (Buffer.byteLength(source) > MAX_SOURCE_BYTES) {
       return Promise.reject(new RenderError("too-large", "Diagrams can be up to 100 KB of text."));
+    }
+    if (this.#queue.length >= MAX_WAITING) {
+      return Promise.reject(new RenderError("busy", "Too many diagrams are being drawn. Try again in a moment."));
     }
     return new Promise((resolve, reject) => {
       this.#queue.push({ id: this.#nextId++, source, dark, resolve, reject });

@@ -1,0 +1,126 @@
+/* The same drafting sheet as the site. Chats block outside fonts, so this uses the system's. */
+:root {
+  color-scheme: light dark;
+  --ink: #1b2326;
+  --soft: #5a6669;
+  --rule: #aab5b5;
+  --desk: #e6eae9;
+  --sheet: #f8f9f8;
+  --red: #c8321f;
+  --blue: #2f6f99;
+}
+:root[data-theme="dark"] {
+  --ink: #e6eae9;
+  --soft: #a3afb0;
+  --rule: #4a5558;
+  --desk: #1b2326;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  color: var(--ink);
+  font: 14px/1.4 system-ui, sans-serif;
+}
+#root {
+  border: 1px solid var(--rule);
+  background: var(--desk);
+}
+[hidden] {
+  display: none !important;
+}
+.paper {
+  position: relative;
+  overflow: hidden;
+  background: var(--sheet);
+  cursor: grab;
+  touch-action: pan-y;
+}
+.paper:empty {
+  display: none;
+}
+.paper:active {
+  cursor: grabbing;
+}
+.paper svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  user-select: none;
+}
+[data-source-line] {
+  cursor: pointer;
+}
+:is(.is-changed, .is-picked) :is(rect, line, path, polygon, polyline, ellipse, circle) {
+  stroke: var(--red) !important;
+}
+:is(.is-changed, .is-picked) text {
+  fill: var(--red) !important;
+}
+.tools {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  border: 1px solid #1b2326;
+  background: #f8f9f8;
+}
+.tools button {
+  min-width: 34px;
+  height: 32px;
+  color: #1b2326;
+}
+.tools button + button {
+  border-left: 1px solid #aab5b5;
+}
+button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+button:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+.title-block {
+  display: flex;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--rule);
+}
+.title-block:empty {
+  display: none;
+}
+.cell {
+  padding: 5px 12px 7px;
+  border-right: 1px solid var(--rule);
+}
+.cell.name {
+  flex: 1 1 140px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.label {
+  display: block;
+  color: var(--soft);
+  font-size: 12px;
+}
+.open {
+  min-height: 44px;
+  padding: 0 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.status {
+  margin: 0;
+  padding: 7px 12px;
+  border-top: 1px solid var(--rule);
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+.status:empty {
+  display: none;
+}

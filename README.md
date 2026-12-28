@@ -22,16 +22,13 @@ Everything is drawn in your browser. No account is needed. A diagram goes to a s
 - Export to SVG, PNG and `.puml`.
 - Sign in by email or GitHub to save diagrams to your account.
 - Share a saved sheet. Anyone can open a view link, and signed-in people can edit with an edit link. Changes appear live, and edits to the same line are shown side by side so nothing is lost.
+- Connect Claude or ChatGPT to your account. They can draw diagrams and change them while you watch.
 
-Accounts and sharing need the server, so the GitHub Pages copy leaves them out.
+Accounts, sharing and the connector need the server, so the GitHub Pages copy leaves them out.
 
 PlantUML decides where shapes go, so a shape cannot be dragged to an exact spot.
 Shape links need position data from PlantUML, which it does not provide for activity diagrams and mind maps.
 Icon libraries such as C4 are not bundled yet, so `!include <C4/...>` fails.
-
-## Planned
-
-1. A connector so Claude and ChatGPT can draw and edit sheets with you.
 
 ## Run it
 
@@ -51,12 +48,13 @@ Then open http://localhost:5173. The editor is at http://localhost:5173/edit/.
 | Folder | Contents |
 |---|---|
 | `apps/web` | The landing page and the editor |
-| `apps/server` | Accounts, saved sheets and live updates |
+| `apps/server` | Accounts, saved sheets, live updates and the connector |
 | `packages/puml` | Understanding PlantUML code, with no browser or server parts |
 | `packages/render` | Runs the PlantUML engine in a browser worker or a Node worker |
 
 [docs/engine.md](docs/engine.md) explains how the engine is hosted and what its drawings tell us.
 [docs/sharing.md](docs/sharing.md) explains accounts, sharing and how to run your own copy.
+[docs/connector.md](docs/connector.md) explains the Claude and ChatGPT connector.
 
 ## Licence
 

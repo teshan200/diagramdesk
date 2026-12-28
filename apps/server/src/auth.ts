@@ -1,6 +1,10 @@
+import { cimd, type CimdOptions } from "@better-auth/cimd";
+import { fetchClientMetadataResource } from "@better-auth/cimd/node";
+import { mcp, requireMcpAuth } from "@better-auth/mcp";
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { getMigrations } from "better-auth/db/migration";
+import { jwt } from "better-auth/plugins";
 import type { DatabaseSync } from "node:sqlite";
 import { isThrowaway } from "./email-rules.ts";
 import type { SendMail } from "./mail.ts";
@@ -19,12 +23,37 @@ export interface AuthOptions {
   blockedDomains?: string[];
   limited: boolean;
   onUserDeleted(id: string): void;
+  /** Reads how an app describes itself, from the address that is its id. Replaced in tests. */
+  fetchAppDetails?: CimdOptions["fetchClientMetadataResource"];
 }
 
+/** An app acting for someone who allowed it to. */
+export interface ConnectedCaller {
+  user: string;
+  client: string;
+}
+export interface ConnectedApp {
+  id: string;
+  name: string;
+  since: number;
+}
+
+/** The one thing a connected app can be allowed: reading and changing diagrams. */
+const SCOPE = "diagrams";
 const MINUTES = 60;
 const THROWAWAY = "Temporary email addresses cannot be used here. Use one you will keep.";
 
-export async function createAuth({ db, url, secret, sendMail, github, blockedDomains, limited, onUserDeleted }: AuthOptions) {
+export async function createAuth(given: AuthOptions) {
+  const { db, url, secret, sendMail, github, blockedDomains, limited, onUserDeleted } = given;
+  const resource = `${url}/mcp`;
+
+  /** Takes away everything an app was given, or everything all apps were given. */
+  const disconnect = (user: string, client: string | null) => {
+    for (const table of ["oauthAccessToken", "oauthRefreshToken", "oauthConsent"]) {
+      db.prepare(`DELETE FROM "${table}" WHERE "userId" = ?1 AND (?2 IS NULL OR "clientId" = ?2)`).run(user, client);
+    }
+  };
+
   const send = async (to: string, subject: string, ...lines: string[]) => {
     try {
       await sendMail!({ to, subject, text: `${lines.join("\n\n")}\n\nDiagram Desk\n${url}\n` });
@@ -48,6 +77,8 @@ export async function createAuth({ db, url, secret, sendMail, github, blockedDom
       maxPasswordLength: 128,
       revokeSessionsOnPasswordReset: true,
       resetPasswordTokenExpiresIn: 30 * MINUTES,
+      // Whoever knew the old password may have connected an app.
+      onPasswordReset: async ({ user }) => disconnect(user.id, null),
       sendResetPassword: ({ user, url: link }) =>
         send(
           user.email,
@@ -79,6 +110,30 @@ export async function createAuth({ db, url, secret, sendMail, github, blockedDom
           "If you did not ask for this, ignore this message.",
         ),
     },
+    // Tokens only come from the connector's own sign-in. Apps cannot be registered by hand.
+    disabledPaths: [
+      "/token",
+      "/oauth2/create-client",
+      "/oauth2/update-client",
+      "/oauth2/delete-client",
+      "/oauth2/client/rotate-secret",
+      "/oauth2/update-consent",
+      "/oauth2/delete-consent",
+    ],
+    plugins: [
+      jwt({ disableSettingJwtHeader: true }),
+      mcp({
+        loginPage: "/account/",
+        consentPage: "/allow/",
+        resource,
+        scopes: [SCOPE, "offline_access"],
+        grantTypes: ["authorization_code", "refresh_token"],
+      }),
+      cimd({
+        fetchClientMetadataResource: given.fetchAppDetails ?? fetchClientMetadataResource,
+        metadataProfile: "mcp-2026-07-28",
+      }),
+    ],
     socialProviders: github ? { github } : {},
     account: {
       // Diagram Desk only needs to know who someone is, so GitHub tokens are not kept.
@@ -129,13 +184,48 @@ export async function createAuth({ db, url, secret, sendMail, github, blockedDom
       // The library turns these off by itself in tests. Keep them on everywhere.
       disableOriginCheck: false,
       disableCSRFCheck: false,
-      ipAddress: { ipAddressHeaders: [ADDRESS_HEADER] }, cookiePrefix: "diagramdesk",
+      ipAddress: { ipAddressHeaders: [ADDRESS_HEADER] },
+      cookiePrefix: "diagramdesk",
     },
   } satisfies BetterAuthOptions;
 
   await (await getMigrations(options)).runMigrations();
   const auth = betterAuth(options);
+  const consentTo = db.prepare(`SELECT "createdAt" FROM "oauthConsent" WHERE "userId" = ? AND "clientId" = ?`);
+  const { origin, pathname } = new URL(resource);
+  const describedAt = `${origin}/.well-known/oauth-protected-resource${pathname}`;
   return {
+    /** Lets a connected app through to the handler, and tells any other caller how to sign in. */
+    forConnectedApps: (handler: (request: Request, caller: ConnectedCaller) => Promise<Response>) =>
+      requireMcpAuth(
+        auth,
+        async (request, { sub, azp, iat }) => {
+          const [user, client] = [String(sub), String(azp)];
+          // A token lasts an hour, but taking the permission away has to work at once.
+          const allowed = consentTo.get(user, client);
+          if (!allowed || (iat ?? 0) < Math.floor(Date.parse(String(allowed.createdAt)) / 1000)) {
+            return Response.json(
+              { jsonrpc: "2.0", error: { code: -32000, message: "This app is no longer connected." }, id: null },
+              {
+                status: 401,
+                headers: { "WWW-Authenticate": `Bearer error="invalid_token", resource_metadata="${describedAt}", scope="${SCOPE}"` },
+              },
+            );
+          }
+          return handler(request, { user, client });
+        },
+        { resource, requiredScopes: [SCOPE] },
+      ),
+    connectedApps: (user: string): ConnectedApp[] =>
+      db
+        .prepare(
+          `SELECT consent."clientId" AS id, client."name" AS name, consent."createdAt" AS since
+           FROM "oauthConsent" consent JOIN "oauthClient" client ON client."clientId" = consent."clientId"
+           WHERE consent."userId" = ? ORDER BY consent."createdAt" DESC`,
+        )
+        .all(user)
+        .map((row) => ({ id: String(row.id), name: String(row.name ?? ""), since: Date.parse(String(row.since)) })),
+    disconnect,
     handler: (request: Request) => auth.handler(request),
     /** The id of whoever sent this request, or null. */
     async userId(headers: Headers): Promise<string | null> {
