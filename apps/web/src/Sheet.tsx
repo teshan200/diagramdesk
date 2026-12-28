@@ -30,6 +30,8 @@ interface Props {
   editing?: Editing;
   activeLine: number | null;
   hoverLine: number | null;
+  /** Lines someone else just changed. */
+  changedLines?: number[];
   onHoverLine(line: number | null): void;
   onPickLine(line: number): void;
   onZoom(scale: number): void;
@@ -117,6 +119,11 @@ function toElement(markup: string): SVGSVGElement | null {
     target.setAttribute("class", "hit");
     line.after(target);
   }
+  // Labels can hold web links. Following one should not close the sheet.
+  for (const link of svg.querySelectorAll("a")) {
+    link.setAttribute("target", "_blank");
+    link.setAttribute("rel", "noopener noreferrer");
+  }
   return svg;
 }
 
@@ -137,7 +144,8 @@ const lineOf = (target: EventTarget | null) => {
 };
 
 export function Sheet(props: Props) {
-  const { ref, svg, label, stale, status, inPage = false, editing, activeLine, hoverLine, onHoverLine, onPickLine, onZoom } = props;
+  const { ref, svg, label, stale, status, inPage = false, editing, activeLine, hoverLine } = props;
+  const { changedLines, onHoverLine, onPickLine, onZoom } = props;
   const viewport = useRef<HTMLDivElement>(null);
   const drawing = useRef<HTMLDivElement>(null);
   const size = useRef<Size | null>(null);
@@ -233,8 +241,9 @@ export function Sheet(props: Props) {
       const line = Number(part.getAttribute("data-source-line"));
       part.classList.toggle("is-active", line === activeLine);
       part.classList.toggle("is-hovered", line === hoverLine);
+      part.classList.toggle("is-changed", Boolean(changedLines?.includes(line)));
     }
-  }, [svg, activeLine, hoverLine]);
+  }, [svg, activeLine, hoverLine, changedLines]);
 
   function pointIn(event: PointerEvent) {
     const rect = viewport.current!.getBoundingClientRect();

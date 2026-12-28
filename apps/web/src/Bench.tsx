@@ -2,7 +2,7 @@ import { detectType, starters, typeNames } from "@diagramdesk/puml";
 import { useEffect, useRef, useState } from "react";
 import { CodeEditor, type CodeEditorHandle } from "./CodeEditor.tsx";
 import { Sheet, type SheetHandle } from "./Sheet.tsx";
-import { readSheet, saveHandoff } from "./storage.ts";
+import { mayReplaceSaved, saveHandoff } from "./storage.ts";
 import { TitleBlock } from "./TitleBlock.tsx";
 import { useDrawing } from "./useDrawing.ts";
 
@@ -58,10 +58,7 @@ export function Bench() {
 
   function continueInEditor(event: React.MouseEvent) {
     if (source === first.source) return;
-    const saved = readSheet();
-    const wouldReplace =
-      saved && saved.source !== source && !starters.some((starter) => starter.source === saved.source);
-    if (wouldReplace && !confirm(`The editor already holds "${saved.name || "Untitled"}". Replace it with this sheet?`)) {
+    if (!mayReplaceSaved({ name, source })) {
       event.preventDefault();
       return;
     }

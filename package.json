@@ -13,8 +13,9 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "npm run dev -w @diagramdesk/web",
+    "dev": "node scripts/dev.ts",
     "build": "npm run build -w @diagramdesk/web",
+    "start": "npm start -w @diagramdesk/server",
     "samples": "node scripts/samples.ts",
     "publish-site": "node scripts/publish.ts",
     "lint": "oxlint --deny-warnings",

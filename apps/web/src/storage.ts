@@ -1,3 +1,5 @@
+import { starters } from "@diagramdesk/puml";
+
 export interface SavedSheet {
   name: string;
   source: string;
@@ -37,3 +39,43 @@ export function clearHandoff() {
     // Blocked storage held nothing to clear.
   }
 }
+
+/** Asks first when opening another sheet in the editor would lose someone's own work. */
+export function mayReplaceSaved(next: SavedSheet): boolean {
+  const saved = readSheet();
+  if (!saved || saved.source === next.source || starters.some((starter) => starter.source === saved.source)) return true;
+  return confirm(`The editor already holds "${saved.name || "Untitled"}". Replace it with this sheet?`);
+}
+
+const SHARED = "diagramdesk:shared";
+const MAX_REMEMBERED = 8;
+
+/** A shared sheet this browser can edit. Losing the key would mean losing the sheet. */
+export interface RememberedSheet {
+  id: string;
+  key: string;
+  name: string;
+}
+
+export function readShared(): RememberedSheet[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SHARED) ?? "[]");
+    if (Array.isArray(saved)) {
+      return saved.filter((item) => [item?.id, item?.key, item?.name].every((value) => typeof value === "string"));
+    }
+  } catch {
+    // Storage can be blocked or hold something unreadable.
+  }
+  return [];
+}
+
+function writeShared(sheets: RememberedSheet[]) {
+  try {
+    localStorage.setItem(SHARED, JSON.stringify(sheets.slice(0, MAX_REMEMBERED)));
+  } catch {
+    // The links still work. They are just not listed under Open.
+  }
+}
+export const forgetShared = (id: string) => writeShared(readShared().filter((sheet) => sheet.id !== id));
+export const rememberShared = (sheet: RememberedSheet) =>
+  writeShared([sheet, ...readShared().filter((other) => other.id !== sheet.id)]);

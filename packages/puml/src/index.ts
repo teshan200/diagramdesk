@@ -5,4 +5,8 @@ export {
   arrowLabel, arrowsFor, connectParts, moveMessage, orderParticipants, partName, renamePart, setArrowLabel,
   type ArrowKind, type EditResult,
 } from "./edit.ts";
+export {
+  clashesIn, diffLines, followLine, joinMerged, merge,
+  type Change, type Clash, type Merged,
+} from "./merge.ts";
 export { starters } from "./starters.ts";

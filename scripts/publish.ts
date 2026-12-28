@@ -11,7 +11,8 @@ const index = resolve(".git/publish-index");
 const git = (...args: string[]) =>
   execFileSync("git", args, { encoding: "utf8", env: { ...process.env, GIT_INDEX_FILE: index } }).trim();
 
-execSync("npm run build", { stdio: "inherit", env: { ...process.env, BASE_PATH: "/diagramdesk/" } });
+// GitHub Pages only serves files, so sharing is left out there.
+execSync("npm run build", { stdio: "inherit", env: { ...process.env, BASE_PATH: "/diagramdesk/", VITE_SHARING: "off" } });
 // Without this file, GitHub runs the site through Jekyll first.
 writeFileSync(resolve(dist, ".nojekyll"), "");
 

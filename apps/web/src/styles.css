@@ -164,7 +164,181 @@ button {
   color: var(--ink-soft);
   cursor: default;
 }
+.share-panel {
+  position: absolute;
+  z-index: 20;
+  top: 100%;
+  left: 0;
+  width: 400px;
+  padding: 14px 16px;
+  border: 1px solid var(--rule);
+  background: var(--panel);
+}
+.share-panel:focus {
+  outline: none;
+}
+.share-panel p {
+  margin: 0 0 12px;
+}
+.share-panel .fine {
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+.share-panel > :last-child {
+  margin-bottom: 0;
+}
+.share-panel .solid + .fine {
+  margin-top: 12px;
+}
+.solid,
+.outline {
+  display: inline-block;
+  padding: 7px 14px;
+  border: 1px solid var(--ink);
+  text-decoration: none;
+  color: var(--ink);
+}
+.solid {
+  background: var(--ink);
+  color: var(--panel);
+}
+.solid:hover {
+  border-color: var(--guide);
+  background: var(--guide);
+}
+.solid:disabled {
+  border-color: var(--rule);
+  background: none;
+  color: var(--ink-soft);
+  cursor: default;
+}
+.outline:hover {
+  background: var(--guide-wash);
+}
+:is(.solid, .outline):focus-visible {
+  outline-offset: 2px;
+}
+.link-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px;
+  margin-bottom: 14px;
+}
+.link-field span {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  justify-self: end;
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+.link-field label {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  justify-self: start;
+}
+.link-field input {
+  min-width: 0;
+  margin-top: 4px;
+  padding: 6px 8px;
+  border: 1px solid var(--rule);
+  border-radius: 0;
+  background: var(--desk);
+  font: 13px/1.4 var(--mono);
+  text-overflow: ellipsis;
+}
+.link-field button {
+  margin-top: 4px;
+  padding: 0;
+  border-color: var(--rule);
+  border-left: 0;
+}
+.share-more {
+  display: flex;
+  gap: 20px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule-soft);
+}
+.share-more button {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.share-ask {
+  padding-top: 12px;
+  border-top: 1px solid var(--rule-soft);
+}
+.share-ask .solid {
+  margin-right: 8px;
+}
+.share-panel .share-problem {
+  margin-top: 12px;
+  color: var(--red);
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.clash {
+  width: min(760px, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  padding: 20px 22px;
+  border: 1px solid var(--ink);
+  background: var(--panel);
+  color: var(--ink);
+}
+.clash::backdrop {
+  background: rgb(20 25 26 / 45%);
+}
+.clash h2 {
+  margin: 0 0 4px;
+  font: 400 22px/1.2 var(--lettering);
+}
+.clash p {
+  margin: 0 0 14px;
+}
+.clash fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 0;
+  border: 0;
+}
+.clash label {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--rule);
+  cursor: pointer;
+}
+.clash label:has(:checked) {
+  border-color: var(--red);
+  outline: 1px solid var(--red);
+}
+.clash label:has(:focus-visible) {
+  outline: 2px solid var(--guide);
+}
+.clash input {
+  margin: 0 8px 0 0;
+  accent-color: var(--red);
+}
+.clash pre {
+  max-height: 200px;
+  margin: 8px 0 0;
+  overflow: auto;
+  font: 14px/1.6 var(--mono);
+}
+.no-sheet {
+  max-width: 460px;
+  padding: 18vh 24px 0;
+  margin: 0 auto;
+}
+.no-sheet h1 {
+  margin: 0 0 8px;
+  font: 400 28px/1.2 var(--lettering);
+}
 .menu-detail {
+  flex-shrink: 0;
   color: var(--ink-soft);
 }
 
@@ -226,6 +400,9 @@ button {
   background: transparent;
   color: var(--ink);
 }
+.cm-editor .cm-line.cm-changed {
+  box-shadow: inset 3px 0 var(--red);
+}
 .cm-editor .cm-line.cm-linked {
   background: var(--guide-wash);
 }
@@ -277,7 +454,12 @@ button {
   font-size: 12px;
   line-height: 1.1;
 }
-.tools button:hover {
+.tools button:disabled {
+  color: var(--ink-soft);
+  opacity: 0.5;
+  cursor: default;
+}
+.tools button:not(:disabled):hover {
   background: var(--guide-wash);
 }
 .icon {
@@ -381,14 +563,14 @@ button {
 .drawing .is-hovered text {
   fill: var(--guide) !important;
 }
-.drawing .is-active :is(rect, line, path, polygon, polyline, ellipse, circle):not(.hit) {
+.drawing :is(.is-active, .is-changed) :is(rect, line, path, polygon, polyline, ellipse, circle):not(.hit) {
   stroke: var(--red) !important;
   stroke-width: 1.6 !important;
 }
-.drawing .is-active:is(.message, .link) polygon {
+.drawing :is(.is-active, .is-changed):is(.message, .link) polygon {
   fill: var(--red) !important;
 }
-.drawing .is-active text {
+.drawing :is(.is-active, .is-changed) text {
   fill: var(--red) !important;
 }
 
@@ -579,6 +761,24 @@ button {
   outline: 2px solid var(--guide);
   outline-offset: -2px;
 }
+.cell-link {
+  grid-column: 1 / -1;
+  border-bottom: 1px solid var(--ink);
+}
+.cell-link .cell-value {
+  padding-right: 64px;
+  font: 15px/22px var(--text);
+}
+.people {
+  position: absolute;
+  right: 8px;
+  bottom: 3px;
+  color: var(--ink-soft);
+}
+.cell input:read-only {
+  cursor: default;
+}
+.cell-link[data-problem],
 .cell-check[data-problem] {
   color: var(--red);
 }
@@ -639,11 +839,13 @@ button {
   .bar-end {
     display: none;
   }
-  .menu-list {
+  .menu-list,
+  .share-panel {
     position: fixed;
     top: 44px;
     right: 0;
     left: 0;
+    width: auto;
   }
   .menu-list button {
     padding: 12px 13px;

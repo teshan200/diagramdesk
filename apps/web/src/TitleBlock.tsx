@@ -1,20 +1,53 @@
 import type { Problem } from "@diagramdesk/puml";
+import type { LinkStatus } from "./shared-sheet.ts";
 
+interface Link {
+  status: LinkStatus;
+  people: number;
+  viewOnly: boolean;
+  keyRefused?: boolean;
+}
 interface Props {
   name: string;
   type: string;
   scale: number;
   problem: Problem | null;
-  onRename(name: string): void;
+  /** How the shared copy is doing, when there is one. */
+  link?: Link;
+  onRename?(name: string): void;
   onGoToProblem(line: number): void;
   onZoom(factor: number): void;
   onFit(): void;
 }
 
+function describe({ status, viewOnly, keyRefused }: Link): string {
+  const watching = keyRefused ? "This edit link no longer works. View only" : "View only, updates live";
+  switch (status.kind) {
+    case "refused":
+    case "ended":
+      return status.message;
+    case "offline":
+      return viewOnly ? "Offline, trying again" : "Offline. Changes are kept here and saved later";
+    case "clash":
+      return "Waiting for your choice";
+    case "saving":
+      return viewOnly ? watching : "Saving";
+    case "saved":
+      return viewOnly ? watching : "Saved for everyone with the link";
+  }
+}
+
 /** The information panel in the corner of a technical drawing. */
-export function TitleBlock({ name, type, scale, problem, onRename, onGoToProblem, onZoom, onFit }: Props) {
+export function TitleBlock({ name, type, scale, problem, link, onRename, onGoToProblem, onZoom, onFit }: Props) {
   return (
     <section className="title-block" aria-label="Title block">
+      {link && (
+        <div className="cell cell-link" role="status" data-problem={["refused", "ended"].includes(link.status.kind) || undefined}>
+          <span className="cell-label">Shared</span>
+          <span className="cell-value">{describe(link)}</span>
+          {link.people > 1 && link.status.kind !== "ended" && <span className="people">{link.people} here</span>}
+        </div>
+      )}
       <label className="cell cell-name">
         <span className="cell-label">Drawing</span>
         <input
@@ -22,7 +55,8 @@ export function TitleBlock({ name, type, scale, problem, onRename, onGoToProblem
           maxLength={80}
           placeholder="Untitled"
           spellCheck={false}
-          onChange={(event) => onRename(event.target.value)}
+          readOnly={!onRename}
+          onChange={(event) => onRename?.(event.target.value)}
           onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
         />
       </label>

@@ -11,6 +11,7 @@ Diagram Desk is MIT licensed. It is built with these projects, which keep their 
 | [Arimo](https://fonts.google.com/specimen/Arimo) | Measuring text on the server | SIL OFL 1.1 |
 | [DejaVu Sans](https://dejavu-fonts.github.io) | Measuring text on the server | Bitstream Vera |
 | [CodeMirror](https://codemirror.net) | Code editor | MIT |
+| [Hono](https://hono.dev) | Web server | MIT |
 | [React](https://react.dev) | Interface | MIT |
 | [DOMPurify](https://github.com/cure53/DOMPurify) | Cleaning SVG before display | Apache 2.0 or MPL 2.0 |
 | [fontkit](https://github.com/foliojs/fontkit) | Reading font files | MIT |

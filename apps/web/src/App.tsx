@@ -1,18 +1,40 @@
-import { detectType, insertLines, insertsFor, starters, typeNames } from "@diagramdesk/puml";
+import { detectType, diffLines, insertLines, insertsFor, starters, typeNames } from "@diagramdesk/puml";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { canShare, editLink, type OpenedSheet } from "./api.ts";
+import { ClashDialog } from "./ClashDialog.tsx";
 import { CodeEditor, type CodeEditorHandle } from "./CodeEditor.tsx";
 import { savePng, saveSource, saveSvg } from "./export.ts";
 import { Icon } from "./icons.tsx";
 import { Menu } from "./Menu.tsx";
+import { SharePanel } from "./SharePanel.tsx";
 import { Sheet, type SheetHandle } from "./Sheet.tsx";
-import { clearHandoff, readHandoff, readSheet, saveSheet } from "./storage.ts";
+import {
+  clearHandoff,
+  mayReplaceSaved,
+  readHandoff,
+  readShared,
+  readSheet,
+  saveHandoff,
+  saveSheet,
+} from "./storage.ts";
 import { TitleBlock } from "./TitleBlock.tsx";
 import { useDrawing } from "./useDrawing.ts";
+import { useSharing } from "./useSharing.ts";
 
 const REPOSITORY = "https://github.com/teshan200/diagramdesk";
-export function App() {
-  const [initial] = useState(() => readHandoff() ?? readSheet() ?? starters[0]!);
+const NO_LINES: number[] = [];
+/** How long other people's changes stay marked. */
+const MARK_TIME = 4000;
+
+export function App({ opened }: { opened: OpenedSheet | null }) {
+  const [initial] = useState(() => opened?.sheet ?? readHandoff() ?? readSheet() ?? starters[0]!);
   const [name, setName] = useState(initial.name);
+  // Always the newest name, also before React has drawn it.
+  const currentName = useRef(initial.name);
+  const rename = useCallback((next: string) => {
+    currentName.current = next;
+    setName(next);
+  }, []);
   const [source, setSource] = useState(initial.source);
   const { svg, problem, setProblem, stale, upToDate } = useDrawing(source);
   const [activeLine, setActiveLine] = useState<number | null>(null);
@@ -20,26 +42,66 @@ export function App() {
   const [scale, setScale] = useState(1);
   const [codeOpen, setCodeOpen] = useState(false);
   const [codeWidth, setCodeWidth] = useState(420);
+  const [changedLines, setChangedLines] = useState(NO_LINES);
   const editor = useRef<CodeEditorHandle>(null);
   const sheet = useRef<SheetHandle>(null);
   const file = useRef<HTMLInputElement>(null);
 
-  useEffect(clearHandoff, []);
+  const sharing = useSharing(
+    opened,
+    { name, source },
+    {
+      read: () => ({ name: currentName.current, source: editor.current!.text() }),
+      write(next) {
+        const changes = diffLines(editor.current!.text(), next.source);
+        let moved = 0;
+        const lines = changes.flatMap((change) => {
+          const first = change.start + moved;
+          moved += change.lines.length - (change.end - change.start);
+          return change.lines.map((_, i) => first + i);
+        });
+        rename(next.name);
+        editor.current!.applyRemote(next.source);
+        setChangedLines(lines);
+      },
+    },
+  );
+  const { shared, viewOnly, leave } = sharing;
 
   useEffect(() => {
+    if (!changedLines.length) return;
+    const timer = setTimeout(() => setChangedLines(NO_LINES), MARK_TIME);
+    return () => clearTimeout(timer);
+  }, [changedLines]);
+
+  useEffect(() => {
+    if (!opened) clearHandoff();
+  }, [opened]);
+
+  useEffect(() => {
+    if (shared) return;
     const timer = setTimeout(() => saveSheet({ name, source }), 300);
     return () => clearTimeout(timer);
-  }, [name, source]);
+  }, [name, source, shared]);
 
   useEffect(() => {
     document.title = `${name || "Untitled"} - Diagram Desk`;
   }, [name]);
 
   const replaceSheet = useCallback((nextName: string, nextSource: string) => {
-    setName(nextName);
+    if (shared) {
+      // A shared sheet belongs to everyone who has the link, so start apart from it.
+      const next = { name: nextName, source: nextSource };
+      if (!mayReplaceSaved(next)) return;
+      saveHandoff(next);
+      leave();
+      location.assign(`${import.meta.env.BASE_URL}edit/`);
+      return;
+    }
+    rename(nextName);
     editor.current!.replaceAll(nextSource);
     sheet.current!.fit();
-  }, []);
+  }, [shared, leave, rename]);
 
   async function openFile(chosen: File | undefined) {
     if (chosen) replaceSheet(chosen.name.replace(/\.[^.]+$/, ""), await chosen.text());
@@ -51,6 +113,8 @@ export function App() {
   }
 
   const type = detectType(source);
+  const remembered = canShare ? readShared().filter((item) => item.id !== shared?.sheet.id) : [];
+  const pickFile = () => file.current!.click();
 
   return (
     <div
@@ -60,19 +124,35 @@ export function App() {
     >
       <header className="bar">
         <h1>
-          <a href="../">Diagram Desk</a>
+          <a href={import.meta.env.BASE_URL}>Diagram Desk</a>
         </h1>
-        <Menu
+        {!viewOnly && (
+          <Menu
           label="New"
           items={starters.map((starter) => ({
             label: typeNames[starter.type],
             detail: starter.name,
             onSelect: () => replaceSheet(starter.name, starter.source),
           }))}
-        />
-        <button type="button" className="bar-button" onClick={() => file.current!.click()}>
-          Open
-        </button>
+        />)}
+        {viewOnly ? null : remembered.length ? (
+          <Menu
+            label="Open"
+            items={[
+              { label: "A file", detail: ".puml", onSelect: pickFile },
+              ...remembered.map((item) => ({
+                id: item.id,
+                label: item.name || "Untitled",
+                detail: "Shared",
+                onSelect: () => location.assign(editLink(item.id, item.key)),
+              })),
+            ]}
+          />
+        ) : (
+          <button type="button" className="bar-button" onClick={pickFile}>
+            Open
+          </button>
+        )}
         <input
           ref={file}
           type="file"
@@ -95,8 +175,29 @@ export function App() {
                 void savePng(name, svg!).catch((error: Error) => setProblem({ line: null, message: error.message })),
             },
             { label: "PUML", detail: "The code", onSelect: () => saveSource(name, source) },
+            {
+              label: "Copy code",
+              detail: "To the clipboard",
+              onSelect: () =>
+                void navigator.clipboard
+                  .writeText(source)
+                  .catch(() => setProblem({ line: null, message: "The browser blocked copying." })),
+            },
           ]}
         />
+        {canShare && sharing.status.kind !== "ended" && (
+          <SharePanel
+            shared={shared}
+            read={() => ({ name, source: editor.current!.text() })}
+            onShare={sharing.start}
+            onReplaceKey={sharing.replaceKey}
+          />
+        )}
+        {viewOnly && (
+          <button type="button" className="bar-button" onClick={() => replaceSheet(name, editor.current!.text())}>
+            Make a copy
+          </button>
+        )}
         <a className="bar-button bar-end" href={REPOSITORY}>
           Source code
         </a>
@@ -109,6 +210,8 @@ export function App() {
             initialSource={initial.source}
             problem={problem}
             hoverLine={stale ? null : hoverLine}
+            changedLines={changedLines}
+            readOnly={viewOnly}
             onChange={setSource}
             onCursorLine={setActiveLine}
           />
@@ -116,7 +219,7 @@ export function App() {
         <Divider width={codeWidth} onResize={setCodeWidth} />
         <nav className="tools" aria-label="Insert">
           {insertsFor(type).map((item) => (
-            <button key={item.label} type="button" onClick={() => insert(item.lines)}>
+            <button key={item.label} type="button" disabled={viewOnly} onClick={() => insert(item.lines)}>
               <Icon name={item.icon} />
               <span>{item.label}</span>
             </button>
@@ -131,15 +234,17 @@ export function App() {
             status={svg ? (problem ? "Showing the last drawing that worked" : null) : problem ? null : "Loading the drawing engine"}
             activeLine={stale ? null : activeLine}
             hoverLine={stale ? null : hoverLine}
+            changedLines={upToDate ? changedLines : NO_LINES}
             onHoverLine={setHoverLine}
             onPickLine={(line) => {
               if (!stale) editor.current!.goToLine(line, false);
             }}
-            editing={{
+            editing={viewOnly ? undefined : {
               type,
               source,
               ready: upToDate,
               onEdit: (next, line) => editor.current!.applyEdit(next, line),
+              onBusy: sharing.hold,
               onUndo: () => editor.current!.undo(),
               onRedo: () => editor.current!.redo(),
             }}
@@ -150,7 +255,8 @@ export function App() {
             type={typeNames[type]}
             scale={scale}
             problem={problem}
-            onRename={setName}
+            link={shared ? { status: sharing.status, people: sharing.people, viewOnly, keyRefused: opened?.keyRefused } : undefined}
+            onRename={viewOnly ? undefined : rename}
             onGoToProblem={(line) => {
               setCodeOpen(true);
               editor.current!.goToLine(line);
@@ -160,6 +266,7 @@ export function App() {
           />
         </div>
       </main>
+      {sharing.clashes && <ClashDialog key={sharing.clashes.id} clashes={sharing.clashes.list} onSettle={sharing.settle} />}
       <button type="button" className="code-toggle" aria-expanded={codeOpen} onClick={() => setCodeOpen(!codeOpen)}>
         {codeOpen ? "Hide code" : "Edit code"}
       </button>

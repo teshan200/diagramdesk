@@ -2,6 +2,8 @@ import {
   arrowLabel,
   arrowsFor,
   connectParts,
+  diffLines,
+  followLine,
   moveMessage,
   orderParticipants,
   partName,
@@ -31,6 +33,8 @@ export interface Editing {
   /** False while the drawing is older than the code. Editing then waits. */
   ready: boolean;
   onEdit(source: string, line: number): void;
+  /** Tells when an edit is under way, so that nothing else moves the code. */
+  onBusy(busy: boolean): void;
   onUndo(): void;
   onRedo(): void;
 }
@@ -67,6 +71,31 @@ export function useSheetEditing(
   // What to select once the drawing catches up with an edit.
   const next = useRef<{ line: number; kind: PartRef["kind"]; rename: boolean } | null>(null);
   const ready = Boolean(editing?.ready);
+
+  // Lines move when the code changes elsewhere. Keep hold of the same arrow.
+  const source = editing?.source ?? "";
+  const seen = useRef(source);
+  useLayoutEffect(() => {
+    if (seen.current === source) return;
+    const changes = diffLines(seen.current, source);
+    seen.current = source;
+    setSelected((old) => {
+      if (old?.kind !== "arrow") return old;
+      const line = followLine(changes, old.line);
+      return line === null ? null : line === old.line ? old : { kind: "arrow", line };
+    });
+  }, [source]);
+
+  const busy = Boolean(mode || gesture);
+  const onBusy = useRef(editing?.onBusy);
+  useEffect(() => {
+    onBusy.current = editing?.onBusy;
+  });
+  useEffect(() => {
+    if (!busy) return;
+    onBusy.current?.(true);
+    return () => onBusy.current?.(false);
+  }, [busy]);
 
   useLayoutEffect(() => {
     const root = viewport.current;

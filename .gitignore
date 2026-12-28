@@ -6,3 +6,4 @@ apps/web/public/engine/
 *.log
 .env*
 .claude/
+data/

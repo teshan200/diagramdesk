@@ -1,7 +1,7 @@
 import { defaultKeymap, history, historyKeymap, indentWithTab, isolateHistory, redo, undo } from "@codemirror/commands";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { lintGutter, setDiagnostics } from "@codemirror/lint";
-import { EditorState, StateEffect, StateField } from "@codemirror/state";
+import { Compartment, EditorState, StateEffect, StateField, Transaction, type ChangeSpec, type Text } from "@codemirror/state";
 import {
   Decoration,
   EditorView,
@@ -12,7 +12,7 @@ import {
   lineNumbers,
   type DecorationSet,
 } from "@codemirror/view";
-import type { Problem } from "@diagramdesk/puml";
+import { diffLines, type Problem } from "@diagramdesk/puml";
 import { tags } from "@lezer/highlight";
 import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
 import { plantuml } from "./plantuml-language.ts";
@@ -25,6 +25,9 @@ export interface CodeEditorHandle {
   replaceAll(text: string): void;
   /** Puts new code in place, touching only the lines that differ, as one undo step. */
   applyEdit(source: string, line: number): void;
+  /** Takes in other people's changes. Undo leaves these alone. */
+  applyRemote(source: string): void;
+  text(): string;
   undo(): void;
   redo(): void;
   goToLine(line: number, focus?: boolean): void;
@@ -38,9 +41,31 @@ interface Props {
   initialLine?: number;
   problem: Problem | null;
   hoverLine: number | null;
+  /** Lines someone else just changed. */
+  changedLines?: number[];
+  readOnly?: boolean;
   onChange(source: string): void;
   onCursorLine(line: number): void;
 }
+
+const setChanged = StateEffect.define<number[]>();
+const changedMark = Decoration.line({ class: "cm-changed" });
+const changedField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(marks, transaction) {
+    let next = marks.map(transaction.changes);
+    for (const effect of transaction.effects) {
+      if (!effect.is(setChanged)) continue;
+      const { doc } = transaction.state;
+      next = Decoration.set(
+        effect.value.filter((line) => line < doc.lines).map((line) => changedMark.range(doc.line(line + 1).from)),
+        true,
+      );
+    }
+    return next;
+  },
+  provide: (field) => EditorView.decorations.from(field),
+});
 
 const setHover = StateEffect.define<number | null>();
 const hoverMark = Decoration.line({ class: "cm-linked" });
@@ -69,27 +94,40 @@ const highlight = HighlightStyle.define([
   { tag: tags.atom, color: "var(--code-text)" },
 ]);
 
-/** The differing lines between two texts, as editor changes. */
-function changedLines(before: string, after: string) {
-  const old = before.split("\n");
-  const now = after.split("\n");
-  if (old.length === now.length) {
-    let at = 0;
-    return old.flatMap((text, i) => {
-      const from = at;
-      at += text.length + 1;
-      return text === now[i] ? [] : [{ from, to: from + text.length, insert: now[i]! }];
-    });
-  }
-  let start = 0;
-  while (start < Math.min(before.length, after.length) && before[start] === after[start]) start++;
-  let end = 0;
-  const room = Math.min(before.length, after.length) - start;
-  while (end < room && before.at(-1 - end) === after.at(-1 - end)) end++;
-  return [{ from: start, to: before.length - end, insert: after.slice(start, after.length - end) }];
+/** The differing lines between two texts, as the smallest editor changes. */
+function changedLines(doc: Text, after: string): ChangeSpec[] {
+  return diffLines(doc.toString(), after).map(({ start, end, lines }) => {
+    let from: number;
+    let to: number;
+    let insert = lines.join("\n");
+    if (end < doc.lines) {
+      from = doc.line(start + 1).from;
+      to = doc.line(end + 1).from;
+      if (lines.length) insert += "\n";
+    } else {
+      // The last line has no line break after it, so use the one before.
+      from = start ? doc.line(start).to : 0;
+      to = doc.length;
+      if (start && lines.length) insert = `\n${insert}`;
+    }
+    // Leaving equal ends alone keeps the cursor where it was in the line.
+    const old = doc.sliceString(from, to);
+    const room = Math.min(old.length, insert.length);
+    let head = 0;
+    while (head < room && old[head] === insert[head]) head++;
+    let tail = 0;
+    while (tail < room - head && old.at(-1 - tail) === insert.at(-1 - tail)) tail++;
+    return { from: from + head, to: to - tail, insert: insert.slice(head, insert.length - tail) };
+  });
 }
 
-export function CodeEditor({ ref, initialSource, initialLine = 0, problem, hoverLine, onChange, onCursorLine }: Props) {
+const NO_LINES: number[] = [];
+const locked = new Compartment();
+const lock = (readOnly: boolean) => [EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)];
+
+export function CodeEditor(props: Props) {
+  const { ref, initialSource, initialLine = 0, problem, hoverLine, onChange, onCursorLine } = props;
+  const { changedLines: remoteLines = NO_LINES, readOnly = false } = props;
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(null);
   const start = useRef({ source: initialSource, line: initialLine });
@@ -111,6 +149,8 @@ export function CodeEditor({ ref, initialSource, initialLine = 0, problem, hover
           history(),
           drawSelection(),
           hoverField,
+          changedField,
+          locked.of(lock(false)),
           plantuml,
           syntaxHighlighting(highlight),
           keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
@@ -131,6 +171,14 @@ export function CodeEditor({ ref, initialSource, initialLine = 0, problem, hover
     }
     return () => editor.destroy();
   }, []);
+
+  useEffect(() => {
+    view.current?.dispatch({ effects: locked.reconfigure(lock(readOnly)) });
+  }, [readOnly]);
+
+  useEffect(() => {
+    view.current?.dispatch({ effects: setChanged.of(remoteLines) });
+  }, [remoteLines]);
 
   useEffect(() => {
     view.current?.dispatch({ effects: setHover.of(hoverLine) });
@@ -171,7 +219,7 @@ export function CodeEditor({ ref, initialSource, initialLine = 0, problem, hover
       },
       applyEdit(source, line) {
         const editor = view.current!;
-        const changes = changedLines(editor.state.doc.toString(), source);
+        const changes = changedLines(editor.state.doc, source);
         const start = editor.state.changes(changes).apply(editor.state.doc).line(line + 1);
         editor.dispatch({
           changes,
@@ -180,6 +228,14 @@ export function CodeEditor({ ref, initialSource, initialLine = 0, problem, hover
           annotations: isolateHistory.of("full"),
         });
       },
+      applyRemote(source) {
+        const editor = view.current!;
+        editor.dispatch({
+          changes: changedLines(editor.state.doc, source),
+          annotations: [Transaction.addToHistory.of(false), Transaction.remote.of(true)],
+        });
+      },
+      text: () => view.current!.state.doc.toString(),
       undo: () => void undo(view.current!),
       redo: () => void redo(view.current!),
       goToLine(line, focus = true) {

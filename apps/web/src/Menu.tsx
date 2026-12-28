@@ -1,6 +1,9 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useDismiss } from "./useDismiss.ts";
 
 export interface MenuItem {
+  /** Needed when two items can have the same label. */
+  id?: string;
   label: string;
   detail?: string;
   disabled?: boolean;
@@ -12,15 +15,10 @@ export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const id = useId();
+  useDismiss(root, open, useCallback(() => setOpen(false), []));
 
   useEffect(() => {
-    if (!open) return;
-    root.current!.querySelector<HTMLElement>("[role=menuitem]:not(:disabled)")?.focus();
-    const onOutside = (event: Event) => {
-      if (!root.current!.contains(event.target as Node)) setOpen(false);
-    };
-    addEventListener("pointerdown", onOutside);
-    return () => removeEventListener("pointerdown", onOutside);
+    if (open) root.current!.querySelector<HTMLElement>("[role=menuitem]:not(:disabled)")?.focus();
   }, [open]);
 
   function onKeyDown(event: KeyboardEvent) {
@@ -56,7 +54,7 @@ export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
         <div className="menu-list" role="menu" id={id} aria-label={label}>
           {items.map((item) => (
             <button
-              key={item.label}
+              key={item.id ?? item.label}
               type="button"
               role="menuitem"
               disabled={item.disabled}

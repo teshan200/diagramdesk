@@ -16,7 +16,7 @@ export default defineConfig({
     { name: "phone", use: { ...devices["Pixel 7"] }, testMatch: /phone/ },
   ],
   webServer: {
-    command: "npm run build && npm run preview -w @diagramdesk/web -- --port 4173 --strictPort",
+    command: "npm run build && node tests/server.ts",
     port: 4173,
     reuseExistingServer: false,
     timeout: 60_000,
