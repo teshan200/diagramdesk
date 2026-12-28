@@ -1,3 +1,7 @@
+/* The pages link to this file themselves. Loaded by a script, it would arrive after the first paint. */
+@import "@fontsource-variable/atkinson-hyperlegible-next/index.css";
+@import "@fontsource/commit-mono/400.css";
+
 @font-face {
   font-family: "Routed Gothic";
   src: url("/fonts/routed-gothic.ttf") format("truetype");

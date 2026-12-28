@@ -1,6 +1,3 @@
-import "@fontsource-variable/atkinson-hyperlegible-next";
-import "./styles.css";
-import "./account.css";
 import { StrictMode, useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { BASE, hasServer, send } from "./api.ts";

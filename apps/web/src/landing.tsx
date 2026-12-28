@@ -1,7 +1,3 @@
-import "@fontsource-variable/atkinson-hyperlegible-next";
-import "@fontsource/commit-mono/400.css";
-import "./styles.css";
-import "./landing.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { hasServer, whoAmI } from "./api.ts";

@@ -1,6 +1,3 @@
-import "@fontsource-variable/atkinson-hyperlegible-next";
-import "@fontsource/commit-mono/400.css";
-import "./styles.css";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ApiError, hasServer, openSheet, signInAndReturn, type OpenedSheet } from "./api.ts";
