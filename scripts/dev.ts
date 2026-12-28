@@ -16,6 +16,7 @@ const api = await startServer({
   outbox: [],
   operator: process.env.OPERATOR || undefined,
   contact: process.env.CONTACT || undefined,
+  messagesTo: "owner@example.org",
   view: fromRoot("apps/server/dist/view.js"),
   github: githubFrom(process.env),
   blockedDomains: listFrom(process.env.BLOCKED_EMAIL_DOMAINS),

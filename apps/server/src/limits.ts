@@ -1,29 +1,31 @@
-/** Counts actions per address in one-minute windows. Kept in memory only. */
+/** Counts actions per address in windows of one minute, or another length. Kept in memory only. */
 export class RateLimit {
-  readonly #perMinute: number;
+  readonly #most: number;
+  readonly #length: number;
   readonly #now: () => number;
   #window = 0;
   #counts = new Map<string, number>();
 
-  constructor(perMinute: number, now: () => number = Date.now) {
-    this.#perMinute = perMinute;
+  constructor(most: number, now: () => number = Date.now, length = 60_000) {
+    this.#most = most;
+    this.#length = length;
     this.#now = now;
   }
 
   /** True while the address is within its limit. */
   allow(address: string): boolean {
-    const window = Math.floor(this.#now() / 60_000);
+    const window = Math.floor(this.#now() / this.#length);
     if (window !== this.#window) {
       this.#window = window;
       this.#counts.clear();
     }
     const count = (this.#counts.get(address) ?? 0) + 1;
     this.#counts.set(address, count);
-    return count <= this.#perMinute;
+    return count <= this.#most;
   }
 
   isSpent(address: string): boolean {
-    return Math.floor(this.#now() / 60_000) === this.#window && (this.#counts.get(address) ?? 0) >= this.#perMinute;
+    return Math.floor(this.#now() / this.#length) === this.#window && (this.#counts.get(address) ?? 0) >= this.#most;
   }
 }
 

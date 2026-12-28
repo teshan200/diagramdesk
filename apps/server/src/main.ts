@@ -11,7 +11,7 @@ if (!existsSync(site)) {
   console.error("The website is not built yet. Run: npm run build");
   process.exit(1);
 }
-const { AUTH_SECRET, BLOCKED_EMAIL_DOMAINS, CONTACT, HOST, MAIL_FROM, OPERATOR, PORT, PUBLIC_URL, SMTP_URL, TRUST_PROXY } = process.env;
+const { AUTH_SECRET, BLOCKED_EMAIL_DOMAINS, CONTACT, HOST, MAIL_FROM, MESSAGES_TO, OPERATOR, PORT, PUBLIC_URL, SMTP_URL, TRUST_PROXY } = process.env;
 if (SMTP_URL && !MAIL_FROM) {
   console.error("SMTP_URL is set, so MAIL_FROM is needed too.");
   process.exit(1);
@@ -23,6 +23,7 @@ const server = await startServer({
   backups: keepDays ? { folder, keepDays } : undefined,
   operator: OPERATOR || undefined,
   contact: CONTACT || undefined,
+  messagesTo: MESSAGES_TO || undefined,
   host: HOST || undefined,
   port: Number(PORT || 8080),
   url: PUBLIC_URL || undefined,
@@ -38,6 +39,7 @@ console.log(`Diagram Desk is at ${server.url}`);
 if (!SMTP_URL) console.warn("Email sign-in is off, because SMTP_URL is not set.");
 if (!keepDays) console.warn("Backups are off, because BACKUP_DAYS is 0.");
 if (!CONTACT) console.warn("The privacy page cannot say who to ask, because CONTACT is not set.");
+if (!MESSAGES_TO || !SMTP_URL) console.warn("The contact form is off. It needs MESSAGES_TO and SMTP_URL.");
 if (!github) console.warn("GitHub sign-in is off, because GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET are not set.");
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => void server.close().then(() => process.exit(0)));

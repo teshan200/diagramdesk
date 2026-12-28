@@ -66,6 +66,7 @@ npm start
 | `HOST` | `127.0.0.1` | Set to `0.0.0.0` to accept other computers |
 | `DATABASE` | `data/sheets.db` | Where accounts and sheets are kept |
 | `OPERATOR`, `CONTACT` | none | Who runs this copy and an address to write to. Shown to everyone on the privacy page |
+| `MESSAGES_TO` | none | Where the contact form sends messages. Never shown. The form needs `SMTP_URL` too, and is left out without them |
 | `BACKUP_DIR` | `backups` beside the database | Where backups go. Relative paths start at the project folder |
 | `BACKUP_DAYS` | `14` | How long backups are kept. `0` turns them off |
 | `TRUST_PROXY` | off | Set to `1` only behind a proxy that sets `X-Forwarded-For` |

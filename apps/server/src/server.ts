@@ -28,6 +28,8 @@ export interface ServerOptions extends Partial<Pick<AuthOptions, "sendMail" | "g
   /** Who runs this copy, and how to reach them. Shown on the privacy page. */
   operator?: string;
   contact?: string;
+  /** Where the contact form sends messages. Kept private. The form needs sendMail too. */
+  messagesTo?: string;
   /** For development and tests: keeps mail here instead of sending it. */
   outbox?: Mail[];
 }
@@ -54,7 +56,8 @@ function freePort(host: string): Promise<number> {
 }
 
 export async function startServer(options: ServerOptions) {
-  const { database, host = "127.0.0.1", limits, outbox, github, blockedDomains, site, view, trustProxy, backups, operator, contact } = options;
+  const { database, host = "127.0.0.1", limits, outbox, github, blockedDomains, site, view, trustProxy, backups, operator, contact, messagesTo } = options;
+  const sendMail = outbox ? async (mail: Mail) => void outbox.push(mail) : options.sendMail;
   const port = options.port || (await freePort(host));
   const url = (options.url ?? `http://localhost:${port}`).replace(/\/+$/, "");
   if (database !== ":memory:") mkdirSync(dirname(database), { recursive: true });
@@ -63,7 +66,7 @@ export async function startServer(options: ServerOptions) {
     db: store.db,
     url,
     secret: options.secret ?? keepSecret(database),
-    sendMail: outbox ? async (mail) => void outbox.push(mail) : options.sendMail,
+    sendMail,
     github,
     blockedDomains,
     fetchAppDetails: options.fetchAppDetails,
@@ -76,6 +79,7 @@ export async function startServer(options: ServerOptions) {
     url,
     outbox,
     about: { operator: operator ?? null, contact: contact ?? null, backupDays: backups?.keepDays ?? 0 },
+    messages: messagesTo && sendMail ? { to: messagesTo, send: sendMail } : undefined,
     site,
     view: view && existsSync(view) ? readFileSync(view, "utf8") : undefined,
     limits,

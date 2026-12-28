@@ -39,6 +39,18 @@
   border-radius: 0;
   background: var(--panel);
 }
+.account form textarea {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--field);
+  border-radius: 0;
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
 .account small {
   color: var(--ink-soft);
   font-size: 14px;
@@ -52,8 +64,15 @@
   color: var(--ink-soft);
   text-align: center;
 }
+.message .solid {
+  height: 40px;
+  padding: 0 20px;
+}
 .account .problem-note {
   margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--red);
+  background: var(--panel);
   color: var(--red);
 }
 .account .sent-note {

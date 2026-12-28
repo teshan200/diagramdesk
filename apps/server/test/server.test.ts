@@ -32,6 +32,56 @@ async function reach(who: Person, path: string) {
   };
 }
 
+describe("the contact form", () => {
+  const hello = { name: "Ann", email: "ann@example.org", message: "Hello there" };
+  async function withForm(options: Parameters<typeof startWorld>[0] = {}) {
+    const made = await startWorld({ messagesTo: "owner@example.org", ...options });
+    running.push(made.server);
+    return { ...made, visitor: made.person() };
+  }
+
+  test("sends a message without an account, and answers go to its writer", async () => {
+    const { visitor, outbox } = await withForm();
+    expect((await visitor.call("POST", "/messages", hello)).status).toBe(200);
+    expect(outbox).toMatchObject([{ to: "owner@example.org", replyTo: "ann@example.org" }]);
+    expect(outbox[0]!.text).toContain("Hello there");
+    expect((await visitor.call("POST", "/messages", { message: "No name" })).status).toBe(200);
+    expect(outbox[1]).not.toHaveProperty("replyTo");
+  });
+
+  test("never tells visitors where messages go", async () => {
+    const { visitor } = await withForm();
+    const about = (await visitor.call("GET", "/about")).json;
+    expect(about.form).toBe(true);
+    expect(JSON.stringify(about)).not.toContain("owner@");
+  });
+
+  test("refuses empty and long messages, and addresses that could add mail headers", async () => {
+    const { visitor, outbox } = await withForm();
+    const bad = ["x", "a@b", "a@example.org, c@example.org", "a@example.org\nBcc: c@example.org", "A <a@example.org>"];
+    const bodies = [{}, null, { message: "  " }, { message: 5 }, { message: "a".repeat(5001) }, ...bad.map((email) => ({ ...hello, email }))];
+    for (const body of bodies) expect((await visitor.call("POST", "/messages", body)).status).toBe(400);
+    expect((await visitor.call("POST", "/messages", hello, { Origin: "https://evil.example" })).status).toBe(403);
+    expect(outbox).toEqual([]);
+  });
+
+  test("stops a flood, and says so when mail is down", async () => {
+    const { visitor, outbox } = await withForm({ limits: { message: 2 } });
+    const answers = [];
+    for (let i = 0; i < 3; i++) answers.push((await visitor.call("POST", "/messages", hello)).status);
+    expect(answers).toEqual([200, 200, 429]);
+    expect(outbox).toHaveLength(2);
+    const down = await withForm({ outbox: undefined, sendMail: () => Promise.reject(new Error("mail is down")) });
+    expect((await down.visitor.call("POST", "/messages", hello)).status).toBe(502);
+  });
+
+  test("is left out when there is nowhere to send messages", async () => {
+    const { visitor } = await withForm({ messagesTo: undefined });
+    expect((await visitor.call("GET", "/about")).json.form).toBe(false);
+    expect((await visitor.call("POST", "/messages", hello)).status).toBe(404);
+  });
+});
+
 describe("who can do what", () => {
   test("a new sheet is private to its owner", async () => {
     const { bob, stranger, ann, path } = await world();

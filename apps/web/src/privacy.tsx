@@ -13,6 +13,7 @@ interface About {
   operator: string | null;
   contact: string | null;
   backupDays: number;
+  form: boolean;
 }
 interface Ways {
   email: boolean;
@@ -61,7 +62,7 @@ function WithoutServer() {
 }
 
 function WithServer({ about, ways }: { about: About; ways: Ways }) {
-  const { operator, contact, backupDays } = about;
+  const { operator, contact, backupDays, form } = about;
   return (
     <>
       <p>
@@ -69,6 +70,10 @@ function WithServer({ about, ways }: { about: About; ways: Ways }) {
         {contact ? (
           <>
             For questions, or a copy of what is kept about you, write to <Contact contact={contact} />.
+          </>
+        ) : form ? (
+          <>
+            For questions, or a copy of what is kept about you, use the <a href={`${BASE}about/`}>contact form</a>.
           </>
         ) : (
           "Whoever runs this copy of Diagram Desk has not given an address for questions yet."
@@ -83,6 +88,12 @@ function WithServer({ about, ways }: { about: About; ways: Ways }) {
           abuse. It holds the address in memory for a few minutes and does not save it. The company that hosts the server may
           keep its own records of visits.
         </p>
+        {form && (
+          <p>
+            What you write in the <a href={`${BASE}about/`}>contact form</a>, with your name and email address if you give them,
+            is sent as an email to whoever runs this site. It passes through a mail service and is not saved here.
+          </p>
+        )}
       </section>
 
       <section aria-labelledby="with">

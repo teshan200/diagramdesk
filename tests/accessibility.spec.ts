@@ -111,7 +111,7 @@ test("the editor on a phone", async ({ page }) => {
 
 test("everything fits at 320 pixels, which is what 400% zoom leaves", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
-  for (const path of ["/", "/edit/", "/account/", "/connect/", "/privacy/"]) {
+  for (const path of ["/", "/about/", "/edit/", "/account/", "/connect/", "/privacy/"]) {
     await page.goto(path);
     await expect(page.getByRole("heading").first()).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBeLessThanOrEqual(320);

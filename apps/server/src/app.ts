@@ -7,13 +7,17 @@ import { streamSSE } from "hono/streaming";
 import { ADDRESS_HEADER, type Auth } from "./auth.ts";
 import { createConnector } from "./connector.ts";
 import { addressGroup, RateLimit } from "./limits.ts";
-import type { Mail } from "./mail.ts";
+import type { Mail, SendMail } from "./mail.ts";
 import { MAX_SHEETS, type Access, type Role, type SharedSheet, type SheetStore } from "./store.ts";
 
 export const MAX_SOURCE_BYTES = 100 * 1024;
 const MAX_NAME = 80;
 const MAX_WATCHERS = 100;
 const HEARTBEAT = 25_000;
+const HOUR = 60 * 60 * 1000;
+const MAX_MESSAGE = 5000;
+/** Messages from everyone together, per hour, so nobody can flood the inbox from many addresses. */
+const MAX_MESSAGES = 60;
 
 export interface Limits {
   create: number;
@@ -24,10 +28,12 @@ export interface Limits {
   connector: number;
   /** Limits on signing in, signing up and sending mail. */
   auth: boolean;
+  /** Messages one address may send with the contact form, per hour. */
+  message: number;
   /** Live connections one address may hold open. */
   watch: number;
 }
-export const defaultLimits: Limits = { auth: true, connector: 60, create: 20, save: 240, read: 600, wrongKey: 30, watch: 40 };
+export const defaultLimits: Limits = { auth: true, connector: 60, create: 20, message: 5, save: 240, read: 600, wrongKey: 30, watch: 40 };
 
 interface Options {
   store: SheetStore;
@@ -38,6 +44,8 @@ interface Options {
   outbox?: Mail[];
   /** What the privacy page says about this copy. */
   about?: { operator: string | null; contact: string | null; backupDays: number };
+  /** Where the contact form sends messages. Never shown to visitors. Without it there is no form. */
+  messages?: { to: string; send: SendMail };
   /** The built website. Left out when Vite serves it. */
   site?: string;
   /** The script that shows drawings inside a chat. */
@@ -69,12 +77,14 @@ const CONTENT_POLICY = [
 
 const DELETED: News = { event: "removed", message: "This sheet was deleted." };
 
-export function createApp({ store, auth, url, outbox, about, site, view, limits: custom, trustProxy = false }: Options) {
+export function createApp({ store, auth, url, outbox, about, messages, site, view, limits: custom, trustProxy = false }: Options) {
   const limits = { ...defaultLimits, ...custom };
   const creates = new RateLimit(limits.create);
   const saves = new RateLimit(limits.save);
   const reads = new RateLimit(limits.read);
   const wrongKeys = new RateLimit(limits.wrongKey);
+  const messagesFrom = new RateLimit(limits.message, Date.now, HOUR);
+  const messagesInAll = new RateLimit(Math.max(MAX_MESSAGES, limits.message), Date.now, HOUR);
   const watchers = new Map<string, Set<Watcher>>();
   const connections = new Map<string, number>();
 
@@ -157,8 +167,40 @@ export function createApp({ store, auth, url, outbox, about, site, view, limits:
   api.get("/health", (c) => c.json({ ok: true }));
 
   api.get("/options", (c) => c.json(auth.ways));
-  api.get("/about", (c) => c.json(about ?? { operator: null, contact: null, backupDays: 0 }));
+  api.get("/about", (c) => c.json({ ...(about ?? { operator: null, contact: null, backupDays: 0 }), form: Boolean(messages) }));
   if (outbox) api.get("/outbox", (c) => c.json(outbox));
+
+  if (messages) {
+    api.post("/messages", async (c) => {
+      const body = ((await c.req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+      const text = (key: string) => (typeof body[key] === "string" ? (body[key] as string).trim() : "");
+      const message = text("message").replace(/\r\n?/g, "\n");
+      const email = text("email");
+      const name = text("name").replace(/\p{Cc}/gu, " ").slice(0, MAX_NAME);
+      if (!message) return fail(c, 400, "Write a message first.");
+      if (message.length > MAX_MESSAGE) return fail(c, 400, `A message can hold up to ${MAX_MESSAGE} characters.`);
+      // Strict, because this goes into a mail header.
+      if (email && (email.length > 254 || !/^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[^\s@<>()[\]\\,;:"]+$/.test(email))) {
+        return fail(c, 400, "This email address does not look right.");
+      }
+      if (!messagesFrom.allow(addressOf(c)) || !messagesInAll.allow("everyone")) {
+        c.header("Retry-After", "3600");
+        return fail(c, 429, "Too many messages were sent. Try again in an hour.");
+      }
+      try {
+        await messages.send({
+          to: messages.to,
+          subject: "Message from the Diagram Desk contact page",
+          text: `${message}\n\n--\nName: ${name || "not given"}\nEmail: ${email || "not given, so no answer is expected"}\nSent from ${url}/about/`,
+          ...(email && { replyTo: email }),
+        });
+      } catch (error) {
+        console.error("A contact message could not be sent:", (error as Error).message);
+        return c.json({ error: "Your message could not be sent. Try again later, or use GitHub." }, 502);
+      }
+      return c.json({ ok: true });
+    });
+  }
 
   const toAuth = (c: Context) => {
     const headers = new Headers(c.req.raw.headers);

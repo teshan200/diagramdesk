@@ -325,6 +325,10 @@
   font: 14px/1.4 var(--text);
   white-space: normal;
 }
+.imprint .independent a {
+  margin-right: 10px;
+  white-space: nowrap;
+}
 .landing .imprint .action {
   display: grid;
   place-items: center;

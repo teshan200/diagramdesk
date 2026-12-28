@@ -8,6 +8,7 @@ await startServer({
   outbox: [],
   operator: "Test Operator",
   contact: "privacy@example.org",
+  messagesTo: "owner@example.org",
   view: fileURLToPath(new URL("../apps/server/dist/view.js", import.meta.url)),
   // Stands in for the page where a chat app describes itself.
   fetchAppDetails: async (input) =>
@@ -21,5 +22,5 @@ await startServer({
     }),
   site: fileURLToPath(new URL("../apps/web/dist", import.meta.url)),
   // Every test comes from this one computer.
-  limits: { auth: false, connector: 1000, create: 1000, save: 10_000, read: 10_000, watch: 1000 },
+  limits: { auth: false, connector: 1000, create: 1000, message: 1000, save: 10_000, read: 10_000, watch: 1000 },
 });
