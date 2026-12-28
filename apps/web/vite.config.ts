@@ -15,15 +15,31 @@ const sharedSheets: Plugin = {
   },
 };
 
+/**
+ * Accounts, sharing and the connector need the server. A copy without one keeps
+ * the parts of a page marked "without server" and drops those marked "with server".
+ */
+const hasServer = process.env.VITE_SHARING !== "off";
+const serverParts: Plugin = {
+  name: "server-parts",
+  transformIndexHtml: {
+    order: "pre",
+    handler: (html) =>
+      html.replace(/[ \t]*<!-- (with|without) server -->\r?\n([\s\S]*?)[ \t]*<!-- end -->\r?\n/g, (_, kind, part) =>
+        (kind === "with") === hasServer ? part : "",
+      ),
+  },
+};
+
 export default defineConfig({
   // Real pages, so an unknown address is a 404 and not the landing page.
   appType: "mpa",
   base: process.env.BASE_PATH ?? "/",
-  plugins: [react(), sharedSheets],
+  plugins: [react(), sharedSheets, serverParts],
   worker: { format: "es" },
   build: {
     target: "es2022",
     chunkSizeWarningLimit: 5000,
-    rolldownOptions: { input: [page("index.html"), page("edit/index.html"), page("account/index.html"), page("allow/index.html"), page("connect/index.html")] },
+    rolldownOptions: { input: ["index.html", "edit/index.html", "account/index.html", "allow/index.html", "connect/index.html"].map(page) },
   },
 });

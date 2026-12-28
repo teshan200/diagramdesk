@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Diagram Desk: a drawing sheet for PlantUML</title>
-    <meta name="description" content="Type PlantUML and watch the drawing change. Click a shape to reach the line that made it. Free and open source. No account needed to draw." />
+    <meta name="description" content="Type PlantUML and watch the drawing change. Share a sheet by link, edit it together, or draw with Claude and ChatGPT. Free and open source." />
     <meta name="theme-color" content="#e6eae9" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#14191a" media="(prefers-color-scheme: dark)" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -14,22 +14,88 @@
   <body class="landing">
     <header class="top">
       <p class="wordmark">Diagram Desk</p>
-      <a href="https://github.com/teshan200/diagramdesk">Source code</a>
+      <nav aria-label="Site">
+        <!-- with server -->
+        <a href="connect/" class="wide-only">Claude and ChatGPT</a>
+        <a href="account/" id="account-link">Sign in</a>
+        <!-- end -->
+        <a href="https://github.com/teshan200/diagramdesk">Source code</a>
+      </nav>
     </header>
 
     <main>
       <section class="opening">
         <h1>A drawing sheet for PlantUML</h1>
         <div class="opening-text">
+          <!-- with server -->
+          <p>
+            Type the code and the drawing changes with it. Share the sheet by link, edit it together, or let
+            Claude or ChatGPT draw with you. Free and open source. No account needed to draw.
+          </p>
+          <!-- end -->
+          <!-- without server -->
           <p>
             Type the code and the drawing changes with it. Click an arrow or a box to reach the line that
-            made it. Free and open source. No account needed to draw.
+            made it. Free and open source. No account needed.
           </p>
+          <!-- end -->
           <a class="action" href="edit/">Open the editor</a>
         </div>
       </section>
 
       <section id="bench" aria-label="Live example"></section>
+
+      <section class="hands" aria-labelledby="hands-title">
+        <div class="hands-text">
+          <h2 id="hands-title">One sheet, several hands</h2>
+          <!-- with server -->
+          <p>Drawing needs no account. These do, except for viewing.</p>
+          <!-- end -->
+          <!-- without server -->
+          <p>
+            These need the Diagram Desk server, which this copy of the site does not have.
+            <a href="https://github.com/teshan200/diagramdesk/blob/main/docs/sharing.md">Run your own copy</a> to use them.
+          </p>
+          <!-- end -->
+          <dl>
+            <div>
+              <dt>Keep your diagrams</dt>
+              <dd>
+                Save them to your account and open them on any computer. Each one is private until you share it.
+                <!-- with server -->
+                <a href="account/">Sign in or create an account</a>
+                <!-- end -->
+              </dd>
+            </div>
+            <div>
+              <dt>Let people watch</dt>
+              <dd>Turn on a view link. Anyone who has it sees the sheet and follows your changes live, without an account.</dd>
+            </div>
+            <div>
+              <dt>Edit together</dt>
+              <dd>
+                Send an edit link and work on the sheet at the same time. If two people change the same line, you see both
+                versions and pick one.
+              </dd>
+            </div>
+            <div>
+              <dt>Draw with Claude or ChatGPT</dt>
+              <dd>
+                Connect one to your account and ask for a diagram or a change. Code with a mistake is not saved, and you can
+                disconnect it at any time.
+                <!-- with server -->
+                <a href="connect/">How to connect</a>
+                <!-- end -->
+              </dd>
+            </div>
+          </dl>
+        </div>
+        <figure class="on-paper">
+          <blockquote>Before renewing a loan, check that nobody is waiting for the book.</blockquote>
+          <img src="/samples/revision.svg" alt="Sequence diagram of renewing a library book. Two new messages are red: Is anyone waiting? and No." width="325" height="329" />
+          <figcaption>Asked in a chat, drawn on the sheet. What changed is red on every open copy.</figcaption>
+        </figure>
+      </section>
 
       <section class="register" aria-labelledby="register-title">
         <h2 id="register-title">Eight kinds of drawing to start from</h2>
@@ -50,8 +116,8 @@
         <div class="notes">
           <h2>Notes</h2>
           <ol>
-            <li>Drawings are made in your browser. Your diagrams are not sent to a server.</li>
-            <li>The editor keeps your last sheet in this browser only. Export it if you want it anywhere else.</li>
+            <li>Drawings are made in your browser. A diagram goes to a server only if you save it to an account.</li>
+            <li>Without an account, the editor keeps your last sheet in this browser only.</li>
             <li>If the code breaks, the last good drawing stays up and the bad line is named.</li>
             <li>Files are plain <code>.puml</code>, so they open in any PlantUML tool. SVG and PNG export too.</li>
             <li>Activity diagrams and mind maps draw normally, but clicking their shapes does not find the code yet, so change those in the code.</li>
@@ -67,8 +133,15 @@
             <tbody>
               <tr><td>A</td><td>Live editor with linked code and drawing</td><td>Working</td></tr>
               <tr><td>B</td><td>Rename, connect and reorder on the drawing</td><td>Working</td></tr>
-              <tr><td>C</td><td>Share a sheet by link and edit it together</td><td>Next</td></tr>
-              <tr><td>D</td><td>Draw with Claude and ChatGPT</td><td>Planned</td></tr>
+              <!-- with server -->
+              <tr><td>C</td><td>Accounts, sharing by link and editing together</td><td>Working</td></tr>
+              <tr><td>D</td><td>Draw with Claude and ChatGPT</td><td>In testing</td></tr>
+              <!-- end -->
+              <!-- without server -->
+              <tr><td>C</td><td>Accounts, sharing by link and editing together</td><td>Needs the server</td></tr>
+              <tr><td>D</td><td>Draw with Claude and ChatGPT</td><td>Needs the server</td></tr>
+              <!-- end -->
+              <tr><td>E</td><td>C4 and other icon libraries</td><td>Planned</td></tr>
             </tbody>
           </table>
         </div>

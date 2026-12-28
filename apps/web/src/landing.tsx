@@ -4,7 +4,14 @@ import "./styles.css";
 import "./landing.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { hasServer, whoAmI } from "./api.ts";
 import { Bench } from "./Bench.tsx";
+
+if (hasServer) {
+  void whoAmI().then((account) => {
+    if (account) document.getElementById("account-link")!.textContent = "My diagrams";
+  });
+}
 
 createRoot(document.getElementById("bench")!).render(
   <StrictMode>

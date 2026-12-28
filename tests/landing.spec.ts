@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { signUp } from "./people.ts";
 
 const drawing = (page: Page) => page.locator(".drawing svg");
 const engineRequests = (page: Page) => {
@@ -64,4 +65,28 @@ test("the page scrolls when the pointer is over the sheet", async ({ page }) => 
   await page.locator(".viewport").hover();
   await page.mouse.wheel(0, 300);
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(200);
+});
+
+test("tells people about accounts, sharing and the connector, and takes them there", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/");
+  const section = page.getByRole("region", { name: "One sheet, several hands" });
+  await expect(section.getByRole("term")).toHaveText([
+    "Keep your diagrams", "Let people watch", "Edit together", "Draw with Claude or ChatGPT",
+  ]);
+  const revision = section.getByRole("img");
+  await revision.scrollIntoViewIfNeeded();
+  await expect.poll(() => revision.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(200);
+  await section.getByRole("link", { name: "How to connect" }).click();
+  await expect(page.getByRole("heading", { name: "Use with Claude and ChatGPT" })).toBeVisible();
+  await page.goBack();
+  await page.getByRole("link", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await signUp(page);
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "My diagrams" })).toBeVisible();
+  await page.setViewportSize({ width: 375, height: 700 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(errors).toEqual([]);
 });
