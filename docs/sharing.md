@@ -36,6 +36,16 @@ The server accepts a change only on top of the newest revision. A browser that i
 - Different edits to the same line are shown side by side, and the person picks one.
 - If two people rename the sheet at once, the last name wins.
 
+## History
+
+The server keeps earlier versions of every saved sheet. Anyone who can edit a sheet can compare a version with the sheet as it is, and bring it back. Restoring adds a new version, so nothing is lost.
+
+- One stretch of typing by one person is one version, for up to ten minutes. A pause of five minutes ends it.
+- Each change by Claude or ChatGPT is its own version. So is a restore, and a change that removes much of the code.
+- A sheet keeps up to 100 versions or 1 MB of code. Past that, versions made close together in time go first.
+- People with only a view link cannot see the history. People who join with the edit link can, including versions from before they joined. To share a sheet without its past, copy the code into a new one.
+- Deleting a sheet deletes its history.
+
 ## Running it
 
 Copy `.env.example` to `.env` and fill it in. Sign-in by email needs a mail account to send from, and sign-in with GitHub needs an OAuth app. Each one is offered only when it is set up.

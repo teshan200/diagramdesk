@@ -8,6 +8,7 @@ interface Link {
   isPrivate: boolean;
   note?: string;
   onSignIn?(): void;
+  onHistory?(): void;
 }
 interface Props {
   name: string;
@@ -54,6 +55,11 @@ export function TitleBlock({ name, type, scale, problem, link, onSave, onRename,
             </button>
           ) : (
             <span className="cell-value">{describe(link)}</span>
+          )}
+          {link.onHistory && (
+            <button type="button" className="cell-action cell-history" aria-haspopup="dialog" onClick={link.onHistory}>
+              History
+            </button>
           )}
           {link.people > 1 && link.status.kind !== "ended" && <span className="people">{link.people} here</span>}
         </div>

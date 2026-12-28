@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { addressGroup, RateLimit } from "../src/limits.ts";
-import { MAX_SHEETS, SheetStore } from "../src/store.ts";
+import { MAX_SHEETS, MAX_VERSIONS, SheetStore } from "../src/store.ts";
 import { startWorld, type Person } from "./people.ts";
 
 const running: { close(): Promise<void> }[] = [];
@@ -192,11 +192,111 @@ describe("live updates", () => {
 
 test("an account can only hold so many sheets", () => {
   const store = new SheetStore(":memory:");
-  for (let i = 0; i < MAX_SHEETS; i++) store.create("ann", `${i}`, "");
-  expect(store.create("ann", "one more", "")).toBeNull();
-  expect(store.create("bob", "first", "")).not.toBeNull();
+  for (let i = 0; i < MAX_SHEETS; i++) store.create({ user: "ann" }, `${i}`, "");
+  expect(store.create({ user: "ann" }, "one more", "")).toBeNull();
+  expect(store.create({ user: "bob" }, "first", "")).not.toBeNull();
   expect(store.list("ann")).toHaveLength(MAX_SHEETS);
   store.close();
+});
+
+describe("history", () => {
+  const minute = 60_000;
+  function book() {
+    let now = 0;
+    const store = new SheetStore(":memory:", () => now);
+    const { id } = store.create({ user: "ann" }, "Loan", "first text here")!;
+    const save = (source: string, user = "ann", app?: string) => {
+      const result = store.save(id, store.get(id)!.revision, "Loan", source, { user, app });
+      expect(result).toHaveProperty("saved");
+    };
+    const kept = () => store.versions(id, "ann").map(({ number }) => store.version(id, number)!.source).reverse();
+    return { store, id, save, kept, wait: (minutes: number) => (now += minutes * minute) };
+  }
+
+  test("one stretch of typing is one version, and the first save stays", () => {
+    const { save, kept, wait } = book();
+    save("first text here a");
+    wait(1);
+    save("first text here ab");
+    expect(kept()).toEqual(["first text here", "first text here ab"]);
+    wait(6);
+    save("first text here abc");
+    expect(kept()).toHaveLength(3);
+    // Typing without a pause still leaves a version every ten minutes.
+    for (let i = 0; i < 12; i++) {
+      wait(1);
+      save(`first text here abc${i}`);
+    }
+    expect(kept()).toHaveLength(4);
+  });
+
+  test("a big cut, another person and an app never overwrite the version before", () => {
+    const { store, id, save, kept } = book();
+    save("first text here, and more");
+    save("first");
+    save("first by bob", "bob");
+    save("first by claude", "ann", "Claude");
+    save("first by claude again", "ann", "Claude");
+    save("first by ann again now");
+    expect(kept()).toEqual([
+      "first text here", "first text here, and more", "first", "first by bob", "first by claude", "first by claude again", "first by ann again now",
+    ]);
+    expect(store.versions(id, "bob").map(({ by, app }) => [by, app]).reverse().slice(2, 5)).toEqual([
+      ["owner", null], ["you", null], ["owner", "Claude"],
+    ]);
+  });
+
+  test("restoring adds a version and loses nothing", () => {
+    const { store, id, save, kept } = book();
+    save("second text here");
+    expect(store.restore(id, 1, { user: "ann" })).toMatchObject({ source: "first text here", revision: 3 });
+    save("first text here, changed");
+    expect(kept()).toEqual(["first text here", "second text here", "first text here", "first text here, changed"]);
+    expect(store.versions(id, "ann")[1]).toMatchObject({ number: 3, restored: 1 });
+    expect(store.restore(id, 99, { user: "ann" })).toBeNull();
+    expect(store.restore(id, 4, { user: "ann" })).toMatchObject({ revision: 4 });
+    expect(kept()).toHaveLength(4);
+  });
+
+  test("a flood of changes thins itself out, not the older work", () => {
+    const { save, kept, wait } = book();
+    for (const day of ["one", "two", "three"]) {
+      wait(24 * 60);
+      save(`work of day ${day}`);
+    }
+    wait(24 * 60);
+    for (let i = 0; i < 300; i++) save(`flood number ${i}`, "ann", "App");
+    expect(kept()).toHaveLength(MAX_VERSIONS);
+    expect(kept().slice(0, 4)).toEqual(["first text here", "work of day one", "work of day two", "work of day three"]);
+    expect(kept().at(-1)).toBe("flood number 299");
+    for (let i = 0; i < 30; i++) save(String(i).padEnd(100_000, "x"), "ann", "App");
+    expect(kept().join("").length).toBeLessThanOrEqual(1024 * 1024);
+    expect(kept().at(-1)).toMatch(/^29x/);
+  });
+
+  test("only people who can edit see it, and they can restore", async () => {
+    const { ann, bob, stranger, path, links } = await world();
+    const { editKey } = await links({ public: true, edit: true });
+    await ann.call("PUT", path, change(1, "A -> C"));
+    for (const [who, status] of [[stranger, 401], [bob, 403]] as const) {
+      expect((await who.call("GET", path)).status).toBe(200);
+      expect((await who.call("GET", `${path}/versions`)).status).toBe(status);
+      expect((await who.call("GET", `${path}/versions/1`)).status).toBe(status);
+      expect((await who.call("POST", `${path}/versions/1/restore`)).status).toBe(status);
+    }
+    await bob.call("POST", `${path}/join`, { key: editKey });
+    expect((await bob.call("GET", `${path}/versions`)).json.versions).toMatchObject([
+      { number: 2, by: "owner" }, { number: 1, by: "owner" },
+    ]);
+    expect((await bob.call("GET", `${path}/versions/1`)).json).toEqual({ name: "Loan", source: "A -> B" });
+    expect((await bob.call("GET", `${path}/versions/9`)).status).toBe(404);
+    expect((await bob.call("GET", `${path}/versions/x`)).status).toBe(404);
+    expect((await bob.call("POST", `${path}/versions/1/restore`, undefined, { Origin: "https://evil.example" })).status).toBe(403);
+    expect((await bob.call("POST", `${path}/versions/1/restore`)).json.sheet).toMatchObject({ source: "A -> B", revision: 3 });
+    expect((await ann.call("GET", `${path}/versions`)).json.versions[0]).toMatchObject({ number: 3, by: "editor", restored: 1 });
+    expect((await ann.call("DELETE", path)).status).toBe(200);
+    expect((await ann.call("GET", `${path}/versions/1`)).status).toBe(404);
+  });
 });
 
 test("sheets from before accounts keep their view links", () => {
@@ -214,6 +314,7 @@ test("sheets from before accounts keep their view links", () => {
       const store = new SheetStore(path);
       expect(store.get("abc")).toEqual({ id: "abc", name: "Old", source: "A -> B", revision: 4 });
       expect(store.access("abc", null)).toEqual({ role: null, public: true, editKey: null });
+      expect(store.versions("abc", "ann")).toMatchObject([{ number: 1, name: "Old", savedAt: 1000, by: null }]);
       store.close();
     }
   } finally {

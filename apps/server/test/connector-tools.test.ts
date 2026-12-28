@@ -60,6 +60,9 @@ describe("tools", () => {
     expect(changed.data.revision).toBe(2);
     expect(changed.view.changedLines).toEqual([3, 4]);
     expect((await ann.call("GET", `/sheets/${id}`)).json.sheet.source).toContain("Cat --> Dog : likes");
+    const { versions } = (await ann.call("GET", `/sheets/${id}/versions`)).json;
+    expect(versions).toMatchObject([{ number: 2, by: "you" }, { number: 1, by: "you" }]);
+    expect(versions[0].app).toBeTruthy();
   });
 
   test("a change never overwrites one it has not seen", async () => {

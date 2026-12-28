@@ -107,6 +107,20 @@ export const setLinks = (id: string, change: { public?: boolean; edit?: boolean 
 
 export const listSheets = () => send<{ sheets: ListedSheet[] }>("GET", "sheets").then(({ sheets }) => sheets);
 
+export interface Version {
+  number: number;
+  name: string;
+  savedAt: number;
+  by: "you" | "owner" | "editor" | null;
+  app: string | null;
+  restored: number | null;
+}
+export const listVersions = (id: string) =>
+  send<{ versions: Version[] }>("GET", `sheets/${id}/versions`).then(({ versions }) => versions);
+export const readVersion = (id: string, number: number) => send<SavedSheet>("GET", `sheets/${id}/versions/${number}`);
+export const restoreVersion = (id: string, number: number) =>
+  send<{ sheet: SheetState }>("POST", `sheets/${id}/versions/${number}/restore`).then(({ sheet }) => sheet);
+
 /** Opens a sheet, and joins it first when the address holds an edit key. */
 export async function openSheet(id: string, key: string | null): Promise<OpenedSheet> {
   let note: string | undefined;

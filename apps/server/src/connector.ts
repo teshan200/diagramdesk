@@ -16,6 +16,7 @@ interface Options {
   /** Tool calls one account may make in a minute. */
   callsPerMinute: number;
   onSaved(sheet: SharedSheet): void;
+  appName(client: string): string;
 }
 
 const VIEW = "ui://diagramdesk/drawing.html";
@@ -64,7 +65,7 @@ export function sheetId(text: string, url: string): string | null {
   }
 }
 
-export function createConnector({ store, url, view, callsPerMinute, onSaved }: Options) {
+export function createConnector({ store, url, view, callsPerMinute, onSaved, appName }: Options) {
   const calls = new RateLimit(callsPerMinute);
   const renderer = new ServerRenderer();
   const linkTo = (id: string) => `${url}/s/${id}`;
@@ -95,7 +96,8 @@ export function createConnector({ store, url, view, callsPerMinute, onSaved }: O
     };
   }
 
-  function buildServer(user: string): McpServer {
+  function buildServer(user: string, client: string): McpServer {
+    const by = () => ({ user, app: tidyName(appName(client)) || "An app" });
     const server = new McpServer(
       { name: "diagramdesk", title: "Diagram Desk", version: "0.1.0", websiteUrl: url },
       {
@@ -199,7 +201,7 @@ export function createConnector({ store, url, view, callsPerMinute, onSaved }: O
         const source = tidyCode(code);
         const result = await draw(source);
         if ("wrong" in result) return refuse("Not saved, because the code has a mistake.", result.wrong);
-        const sheet = store.create(user, tidyName(name), source);
+        const sheet = store.create(by(), tidyName(name), source);
         if (!sheet) return refuse(`This account already holds ${MAX_SHEETS} diagrams. Some have to be deleted first.`);
         return show(sheet, result.svg, [
           `Saved "${sheet.name || "Untitled"}" as revision ${sheet.revision}. Only this account can open it.`,
@@ -287,7 +289,7 @@ export function createConnector({ store, url, view, callsPerMinute, onSaved }: O
 
         // Drawing takes a moment, and access may have ended meanwhile.
         if (!store.access(sheet.id, user)?.role) return refuse("This account can no longer change this diagram.");
-        const saved = store.save(sheet.id, revision, name === undefined ? sheet.name : tidyName(name), source);
+        const saved = store.save(sheet.id, revision, name === undefined ? sheet.name : tidyName(name), source, by());
         if (!saved) return refuse(NOT_FOUND);
         if ("stale" in saved) return stale(saved.stale);
         if (saved.saved.revision !== sheet.revision) onSaved(saved.saved);
@@ -310,7 +312,7 @@ export function createConnector({ store, url, view, callsPerMinute, onSaved }: O
     return server;
   }
 
-  const handler = createMcpHandler(({ authInfo }) => buildServer(authInfo!.extra!.user as string), {
+  const handler = createMcpHandler(({ authInfo }) => buildServer(authInfo!.extra!.user as string, authInfo!.clientId), {
     maxRequestBodySize: 6 * MAX_SOURCE_BYTES,
     onerror: (error) => console.error("Connector:", error.message),
   });

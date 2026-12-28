@@ -191,7 +191,7 @@ export function createApp({ store, auth, url, outbox, site, view, limits: custom
     const body = await readBody(c);
     if (!body) return fail(c, 400, "Send a name and source.");
     if (isTooLong(body.source)) return fail(c, 413, TOO_LONG);
-    const sheet = store.create(user, body.name, body.source);
+    const sheet = store.create({ user }, body.name, body.source);
     if (!sheet) return fail(c, 403, `An account can hold ${MAX_SHEETS} diagrams. Delete some first.`);
     return c.json({ sheet, access: store.access(sheet.id, user) }, 201);
   });
@@ -217,11 +217,49 @@ export function createApp({ store, auth, url, outbox, site, view, limits: custom
     const body = await readBody(c);
     if (!body) return fail(c, 400, "Send a name, source and revision.");
     if (isTooLong(body.source)) return fail(c, 413, TOO_LONG);
-    const result = store.save(id, body.revision, body.name, body.source);
+    const result = store.save(id, body.revision, body.name, body.source, { user });
     if (!result) return notFound(c);
     if ("stale" in result) return c.json({ sheet: result.stale }, 409);
     tell(id, { event: "sheet", sheet: result.saved });
     return c.json({ revision: result.saved.revision });
+  });
+
+  /**
+   * Runs something for people who may edit the sheet. History is only for them,
+   * since an old version can hold text that was taken out before sharing.
+   */
+  const asEditor = async (c: Context, action: (id: string, user: string) => Response) => {
+    const id = c.req.param("id")!;
+    const user = await userOf(c);
+    if (!user) return signInFirst(c);
+    const access = store.access(id, user);
+    if (!access) return notFound(c);
+    if (!access.role) return fail(c, 403, "Only people who can edit this sheet can see its history.");
+    return action(id, user);
+  };
+  const NO_VERSION = "This version is no longer kept.";
+
+  api.get("/sheets/:id/versions", async (c) => {
+    if (!reads.allow(addressOf(c))) return tooMany(c);
+    return asEditor(c, (id, user) => c.json({ versions: store.versions(id, user) }));
+  });
+
+  api.get("/sheets/:id/versions/:number{[0-9]{1,9}}", async (c) => {
+    if (!reads.allow(addressOf(c))) return tooMany(c);
+    return asEditor(c, (id) => {
+      const version = store.version(id, Number(c.req.param("number")));
+      return version ? c.json(version) : fail(c, 404, NO_VERSION);
+    });
+  });
+
+  api.post("/sheets/:id/versions/:number{[0-9]{1,9}}/restore", async (c) => {
+    if (!saves.allow(addressOf(c))) return tooMany(c);
+    return asEditor(c, (id, user) => {
+      const sheet = store.restore(id, Number(c.req.param("number")), { user });
+      if (!sheet) return fail(c, 404, NO_VERSION);
+      tell(id, { event: "sheet", sheet });
+      return c.json({ sheet });
+    });
   });
 
   /** Joining is the only step where an edit key is checked, so guesses are counted here. */
@@ -356,6 +394,7 @@ export function createApp({ store, auth, url, outbox, site, view, limits: custom
     store,
     url,
     view,
+    appName: auth.appName,
     callsPerMinute: limits.connector,
     onSaved: (sheet) => tell(sheet.id, { event: "sheet", sheet }),
   });

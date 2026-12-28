@@ -4,6 +4,7 @@ import { BASE, hasServer, saveToAccount, signInAndReturn, whoAmI, type Account, 
 import { ClashDialog } from "./ClashDialog.tsx";
 import { CodeEditor, type CodeEditorHandle } from "./CodeEditor.tsx";
 import { savePng, saveSource, saveSvg } from "./export.ts";
+import { History } from "./History.tsx";
 import { Icon } from "./icons.tsx";
 import { Menu } from "./Menu.tsx";
 import { SharePanel } from "./SharePanel.tsx";
@@ -40,6 +41,7 @@ export function App({ opened }: { opened: OpenedSheet | null }) {
   const [hoverLine, setHoverLine] = useState<number | null>(null);
   const [account, setAccount] = useState<Account | null>(null);
   const [scale, setScale] = useState(1);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [codeOpen, setCodeOpen] = useState(false);
   const [codeWidth, setCodeWidth] = useState(420);
   const [changedLines, setChangedLines] = useState(NO_LINES);
@@ -203,6 +205,11 @@ export function App({ opened }: { opened: OpenedSheet | null }) {
             onAccess={sharing.setAccess}
           />
         )}
+        {shared && !viewOnly && (
+          <button type="button" className="bar-button bar-history" aria-haspopup="dialog" onClick={() => setHistoryOpen(true)}>
+            History
+          </button>
+        )}
         {viewOnly && (
           <button type="button" className="bar-button" onClick={() => replaceSheet(name, editor.current!.text())}>
             Make a copy
@@ -287,6 +294,7 @@ export function App({ opened }: { opened: OpenedSheet | null }) {
                     isPrivate: shared.access.role === "owner" && !shared.access.public && !shared.access.editKey,
                     note: shared.note,
                     onSignIn: shared.canSignIn ? signIn : undefined,
+                    onHistory: viewOnly ? undefined : () => setHistoryOpen(true),
                   }
                 : undefined
             }
@@ -308,6 +316,15 @@ export function App({ opened }: { opened: OpenedSheet | null }) {
           />
         </div>
       </main>
+      {historyOpen && shared && !viewOnly && (
+        <History
+          id={shared.sheet.id}
+          now={{ name, source }}
+          nowSvg={upToDate ? svg : null}
+          onRestored={sharing.catchUp}
+          onClose={() => setHistoryOpen(false)}
+        />
+      )}
       {sharing.clashes && <ClashDialog key={sharing.clashes.id} clashes={sharing.clashes.list} onSettle={sharing.settle} />}
       <button type="button" className="code-toggle" aria-expanded={codeOpen} onClick={() => setCodeOpen(!codeOpen)}>
         {codeOpen ? "Hide code" : "Edit code"}

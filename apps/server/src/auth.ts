@@ -225,6 +225,8 @@ export async function createAuth(given: AuthOptions) {
         )
         .all(user)
         .map((row) => ({ id: String(row.id), name: String(row.name ?? ""), since: Date.parse(String(row.since)) })),
+    /** What an app calls itself. */
+    appName: (client: string) => String(db.prepare(`SELECT "name" FROM "oauthClient" WHERE "clientId" = ?`).get(client)?.name ?? ""),
     disconnect,
     handler: (request: Request) => auth.handler(request),
     /** The id of whoever sent this request, or null. */

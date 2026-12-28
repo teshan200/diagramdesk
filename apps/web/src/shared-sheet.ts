@@ -84,6 +84,12 @@ export class SharedSheet {
     if (!held) this.#takeWaiting();
   }
 
+  /** Takes in a newer server copy that arrived some other way than the live line. */
+  catchUp(remote: SheetState) {
+    this.#receive(remote);
+    this.#report();
+  }
+
   settle(choices: ("mine" | "theirs")[]) {
     const clash = this.#clash;
     if (!clash) return;

@@ -1,7 +1,7 @@
 import type { Clash } from "@diagramdesk/puml";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { API, viewLink, type Access, type OpenedSheet } from "./api.ts";
-import { SharedSheet, type LinkStatus } from "./shared-sheet.ts";
+import { SharedSheet, type LinkStatus, type SheetState } from "./shared-sheet.ts";
 import type { SavedSheet } from "./storage.ts";
 
 interface Page {
@@ -82,6 +82,7 @@ export function useSharing(opened: OpenedSheet | null, { name, source }: SavedSh
     },
     /** Call when the text is safe elsewhere, so leaving raises no warning. */
     leave,
+    catchUp: (sheet: SheetState) => link.current?.catchUp(sheet),
     hold: (held: boolean) => link.current?.hold(held),
     settle(choices: ("mine" | "theirs")[]) {
       const settled = clashes?.id;

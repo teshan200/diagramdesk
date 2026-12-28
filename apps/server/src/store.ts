@@ -30,10 +30,36 @@ export interface ListedSheet {
   hasEditLink: boolean;
 }
 
+/** Who made a change, and the connected app they made it through, if any. */
+export interface Author {
+  user: string;
+  app?: string;
+}
+
+export interface Version {
+  /** Counts up from 1 within one sheet. Thinning out old versions leaves gaps. */
+  number: number;
+  name: string;
+  savedAt: number;
+  by: "you" | "owner" | "editor" | null;
+  app: string | null;
+  /** The version this one brought back. */
+  restored: number | null;
+}
+
 export type SaveResult = { saved: SharedSheet } | { stale: SharedSheet } | null;
 
 export const MAX_SHEETS = 500;
 const MAX_EDITORS = 100;
+
+const MINUTE = 60_000;
+/** Typing saves twice a second, so one stretch of work by one person is one version. */
+const PAUSE = 5 * MINUTE;
+const LONGEST_STRETCH = 10 * MINUTE;
+/** Losing this much of the code starts a new version, so the text before a big cut is kept. */
+const BIG_CUT = 0.7;
+export const MAX_VERSIONS = 100;
+const MAX_VERSION_BYTES = 1024 * 1024;
 
 const secret = (bytes: number) => randomBytes(bytes).toString("base64url");
 
@@ -73,6 +99,18 @@ export class SheetStore {
         PRIMARY KEY (sheet_id, user_id)
       ) STRICT, WITHOUT ROWID;
       CREATE INDEX IF NOT EXISTS editors_user ON editors (user_id);
+      CREATE TABLE IF NOT EXISTS versions (
+        sheet_id TEXT NOT NULL REFERENCES sheets (id) ON DELETE CASCADE,
+        number INTEGER NOT NULL,
+        name TEXT NOT NULL,
+        source TEXT NOT NULL,
+        user_id TEXT,
+        app TEXT,
+        restored INTEGER,
+        started_at INTEGER NOT NULL,
+        saved_at INTEGER NOT NULL,
+        PRIMARY KEY (sheet_id, number)
+      ) STRICT;
     `);
     if (isOld) {
       // Sheets from before accounts have no owner. Their view links keep working.
@@ -82,17 +120,26 @@ export class SheetStore {
         DROP TABLE sheets_before_accounts;
       `);
     }
+    // Sheets from before version history start theirs with what they hold now.
+    this.db.exec(`
+      INSERT INTO versions (sheet_id, number, name, source, started_at, saved_at)
+        SELECT id, 1, name, source, changed_at, changed_at FROM sheets
+        WHERE id NOT IN (SELECT sheet_id FROM versions);
+    `);
     this.db.exec("COMMIT");
   }
 
   /** Null when the account is full. */
-  create(owner: string, name: string, source: string): SharedSheet | null {
-    const count = this.db.prepare("SELECT count(*) AS n FROM sheets WHERE owner_id = ?").get(owner)!.n as number;
+  create(by: Author, name: string, source: string): SharedSheet | null {
+    const count = this.db.prepare("SELECT count(*) AS n FROM sheets WHERE owner_id = ?").get(by.user)!.n as number;
     if (count >= MAX_SHEETS) return null;
     const sheet = { id: secret(12), name, source, revision: 1 };
-    this.db
-      .prepare("INSERT INTO sheets (id, owner_id, name, source, revision, changed_at) VALUES (?, ?, ?, ?, 1, ?)")
-      .run(sheet.id, owner, name, source, this.#now());
+    this.#together(() => {
+      this.db
+        .prepare("INSERT INTO sheets (id, owner_id, name, source, revision, changed_at) VALUES (?, ?, ?, ?, 1, ?)")
+        .run(sheet.id, by.user, name, source, this.#now());
+      this.#keepVersion(sheet, by);
+    });
     return sheet;
   }
 
@@ -134,15 +181,116 @@ export class SheetStore {
   }
 
   /** Saves only on top of the revision the change was made from. */
-  save(id: string, revision: number, name: string, source: string): SaveResult {
+  save(id: string, revision: number, name: string, source: string, by: Author): SaveResult {
     const now = this.get(id);
     if (!now) return null;
     if (now.name === name && now.source === source) return { saved: now };
-    const { changes } = this.db
-      .prepare("UPDATE sheets SET name = ?, source = ?, revision = revision + 1, changed_at = ? WHERE id = ? AND revision = ?")
-      .run(name, source, this.#now(), id, revision);
-    const after = this.get(id)!;
-    return changes ? { saved: after } : { stale: after };
+    if (now.revision !== revision) return { stale: now };
+    return { saved: this.#write(id, name, source, by) };
+  }
+
+  /** The versions of a sheet, newest first, as one person sees them. */
+  versions(id: string, user: string): Version[] {
+    const rows = this.db
+      .prepare(
+        `SELECT number, versions.name, saved_at, user_id, app, restored, owner_id
+         FROM versions JOIN sheets ON id = sheet_id WHERE sheet_id = ? ORDER BY number DESC`,
+      )
+      .all(id);
+    return rows.map((row) => ({
+      number: row.number as number,
+      name: row.name as string,
+      savedAt: row.saved_at as number,
+      by: row.user_id === null ? null : row.user_id === user ? "you" : row.user_id === row.owner_id ? "owner" : "editor",
+      app: row.app as string | null,
+      restored: row.restored as number | null,
+    }));
+  }
+
+  version(id: string, number: number): { name: string; source: string } | null {
+    const row = this.db.prepare("SELECT name, source FROM versions WHERE sheet_id = ? AND number = ?").get(id, number);
+    return row ? { name: row.name as string, source: row.source as string } : null;
+  }
+
+  /** Brings a version back as the newest one. What it replaces stays in the history. */
+  restore(id: string, number: number, by: Author): SharedSheet | null {
+    const old = this.version(id, number);
+    const now = this.get(id);
+    if (!old || !now) return null;
+    if (now.name === old.name && now.source === old.source) return now;
+    return this.#write(id, old.name, old.source, by, number);
+  }
+
+  #write(id: string, name: string, source: string, by: Author, restored: number | null = null): SharedSheet {
+    return this.#together(() => {
+      this.db
+        .prepare("UPDATE sheets SET name = ?, source = ?, revision = revision + 1, changed_at = ? WHERE id = ?")
+        .run(name, source, this.#now(), id);
+      const sheet = this.get(id)!;
+      this.#keepVersion(sheet, by, restored);
+      return sheet;
+    });
+  }
+
+  #keepVersion({ id, name, source }: SharedSheet, { user, app = null }: { user: string; app?: string | null }, restored: number | null = null) {
+    const now = this.#now();
+    const last = this.db
+      .prepare(
+        `SELECT number, user_id, app, restored, started_at, saved_at, length(source) AS size
+         FROM versions WHERE sheet_id = ? ORDER BY number DESC LIMIT 1`,
+      )
+      .get(id) as { number: number; user_id: string | null; app: string | null; restored: number | null; started_at: number; saved_at: number; size: number } | undefined;
+    const carriesOn =
+      last &&
+      // The first save, restored versions and changes by an app each stay as they are.
+      last.number > 1 && last.app === null && last.restored === null && app === null && restored === null &&
+      last.user_id === user &&
+      now - last.saved_at < PAUSE && now - last.started_at < LONGEST_STRETCH &&
+      source.length >= last.size * BIG_CUT;
+    if (carriesOn) {
+      this.db
+        .prepare("UPDATE versions SET name = ?, source = ?, saved_at = ? WHERE sheet_id = ? AND number = ?")
+        .run(name, source, now, id, last.number);
+    } else {
+      this.db
+        .prepare("INSERT INTO versions (sheet_id, number, name, source, user_id, app, restored, started_at, saved_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(id, (last?.number ?? 0) + 1, name, source, user, app, restored, now, now);
+    }
+    this.#thinOut(id);
+  }
+
+  /**
+   * Past the limits, drops the version with the closest neighbours in time. A burst
+   * of changes then loses its own steps first, and older work stays reachable.
+   */
+  #thinOut(id: string) {
+    const size = this.db.prepare("SELECT count(*) AS n, sum(octet_length(source)) AS bytes FROM versions WHERE sheet_id = ?");
+    for (;;) {
+      const { n, bytes } = size.get(id) as { n: number; bytes: number };
+      if (n <= 2 || (n <= MAX_VERSIONS && bytes <= MAX_VERSION_BYTES)) return;
+      this.db
+        .prepare(
+          `DELETE FROM versions WHERE sheet_id = ?1 AND number = (
+             SELECT number FROM (
+               SELECT number, lead(saved_at) OVER near - lag(saved_at) OVER near AS gap
+               FROM versions WHERE sheet_id = ?1 WINDOW near AS (ORDER BY number)
+             ) WHERE gap IS NOT NULL ORDER BY gap, number LIMIT 1)`,
+        )
+        .run(id);
+    }
+  }
+
+  /** Either all of it is stored, or none. */
+  #together<T>(action: () => T): T {
+    this.db.exec("SAVEPOINT together");
+    try {
+      const result = action();
+      this.db.exec("RELEASE together");
+      return result;
+    } catch (error) {
+      this.db.exec("ROLLBACK TO together; RELEASE together");
+      throw error;
+    }
   }
 
   setPublic(id: string, isPublic: boolean) {
@@ -178,6 +326,7 @@ export class SheetStore {
   removeUser(user: string): string[] {
     const ids = this.db.prepare("DELETE FROM sheets WHERE owner_id = ? RETURNING id").all(user).map((row) => row.id as string);
     this.db.prepare("DELETE FROM editors WHERE user_id = ?").run(user);
+    this.db.prepare("UPDATE versions SET user_id = NULL WHERE user_id = ?").run(user);
     return ids;
   }
 

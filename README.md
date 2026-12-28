@@ -22,6 +22,7 @@ Everything is drawn in your browser. No account is needed. A diagram goes to a s
 - Export to SVG, PNG and `.puml`.
 - Sign in by email or GitHub to save diagrams to your account.
 - Share a saved sheet. Anyone can open a view link, and signed-in people can edit with an edit link. Changes appear live, and edits to the same line are shown side by side so nothing is lost.
+- Go back to an earlier version of a saved diagram, and see what changed in red.
 - Connect Claude or ChatGPT to your account. They can draw diagrams and change them while you watch.
 
 Accounts, sharing and the connector need the server, so the GitHub Pages copy leaves them out.

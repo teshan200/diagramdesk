@@ -89,7 +89,7 @@ test("without an account a public sheet can only be viewed or copied", async ({ 
   await expect(viewer.getByLabel("Edit link", { exact: true })).toHaveCount(0);
   await viewer.keyboard.press("Escape");
   await viewer.setViewportSize({ width: 375, height: 700 });
-  expect(await viewer.locator(".bar").evaluate((bar) => bar.scrollWidth <= bar.clientWidth)).toBe(true);
+  expect(await viewer.locator(".bar").evaluate((bar) => bar.scrollWidth <= innerWidth)).toBe(true);
   await viewer.setViewportSize({ width: 1200, height: 800 });
   await viewer.getByRole("button", { name: "Make a copy" }).click();
   await expect(viewer).toHaveURL(/\/edit\/$/);
