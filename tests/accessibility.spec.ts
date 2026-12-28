@@ -30,6 +30,11 @@ test("the editor and its menus", async ({ page }) => {
     await check(page, `${menu} menu`);
     await page.keyboard.press("Escape");
   }
+  await page.keyboard.press("ControlOrMeta+k");
+  await check(page, "find an action");
+  await page.keyboard.type("zebra");
+  await check(page, "find an action, nothing found");
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Open", exact: true }).click();
   await page.getByRole("menuitem", { name: "A PlantUML link" }).click();
   await page.getByLabel("Link", { exact: true }).fill("nothing");

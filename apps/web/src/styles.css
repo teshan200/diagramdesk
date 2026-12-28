@@ -147,6 +147,12 @@ button {
 .bar-extra {
   color: var(--ink-soft);
 }
+.bar-extra kbd {
+  margin-left: 8px;
+  padding: 1px 5px;
+  border: 1px solid var(--rule);
+  font: 12px/1.4 var(--mono);
+}
 .menu {
   position: relative;
 }
@@ -320,7 +326,56 @@ button {
 .link-dialog {
   width: min(520px, calc(100vw - 32px));
 }
-:is(.clash, .link-dialog)::backdrop {
+.commands {
+  width: min(560px, calc(100vw - 32px));
+  max-height: none;
+  margin-top: min(14vh, 120px);
+  padding: 0;
+  border: 1px solid var(--ink);
+  background: var(--panel);
+  color: var(--ink);
+}
+.commands input {
+  width: 100%;
+  height: 48px;
+  padding: 0 16px;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  border-radius: 0;
+  background: none;
+  font-size: 17px;
+}
+.commands ul {
+  max-height: min(370px, 55vh);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.commands li {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 8px 16px;
+  cursor: pointer;
+}
+.commands li + li {
+  border-top: 1px solid var(--rule-soft);
+}
+.commands li[aria-selected="true"] {
+  background: var(--guide-wash);
+}
+.commands li > .menu-detail {
+  flex-shrink: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.commands p:not(.visually-hidden) {
+  margin: 0;
+  padding: 14px 16px;
+}
+:is(.clash, .link-dialog, .commands)::backdrop {
   background: rgb(20 25 26 / 45%);
 }
 :is(.clash, .link-dialog) h2 {
@@ -967,7 +1022,7 @@ button {
   .bar-button {
     padding: 0 10px;
   }
-  .is-editor :is(.bar-end, .bar-extra, .bar-history) {
+  .is-editor :is(.bar-end, .bar-extra, .bar-account, .bar-history) {
     display: none;
   }
   .menu-list,

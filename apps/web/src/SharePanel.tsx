@@ -1,9 +1,13 @@
-import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { editLink, setLinks, viewLink, type Access, type OpenedSheet } from "./api.ts";
 import { LinkField } from "./LinkField.tsx";
 import { useDismiss } from "./useDismiss.ts";
 
+export interface SharePanelHandle {
+  open(): void;
+}
 interface Props {
+  ref?: Ref<SharePanelHandle>;
   shared: OpenedSheet | null;
   signedIn: boolean;
   onSignIn(): void;
@@ -12,7 +16,7 @@ interface Props {
   onAccess(access: Access): void;
 }
 
-export function SharePanel({ shared, signedIn, onSignIn, onSave, onAccess }: Props) {
+export function SharePanel({ ref, shared, signedIn, onSignIn, onSave, onAccess }: Props) {
   const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState<"replace" | "off" | null>(null);
   const [busy, setBusy] = useState(false);
@@ -27,6 +31,12 @@ export function SharePanel({ shared, signedIn, onSignIn, onSave, onAccess }: Pro
     setProblem(null);
   }, []);
   useDismiss(root, open, close);
+  useImperativeHandle(ref, () => ({
+    open() {
+      button.current!.focus();
+      setOpen(true);
+    },
+  }), []);
 
   // The button that was just pressed may be gone. Keep the keyboard in the panel, before a key can be lost.
   useLayoutEffect(() => {

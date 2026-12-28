@@ -2,13 +2,15 @@ import { detectType, diffLines, insertLines, insertsFor, starters, typeNames } f
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { BASE, hasServer, saveToAccount, signInAndReturn, whoAmI, type Account, type OpenedSheet } from "./api.ts";
 import { ClashDialog } from "./ClashDialog.tsx";
+import { CommandMenu, isShortcut, SHORTCUT } from "./CommandMenu.tsx";
+import type { Command } from "./commands.ts";
 import { CodeEditor, type CodeEditorHandle } from "./CodeEditor.tsx";
 import { savePng, saveSource, saveSvg } from "./export.ts";
 import { History } from "./History.tsx";
 import { Icon } from "./icons.tsx";
 import { ExportLinkDialog, OpenLinkDialog } from "./LinkDialog.tsx";
-import { Menu } from "./Menu.tsx";
-import { SharePanel } from "./SharePanel.tsx";
+import { Menu, type MenuItem } from "./Menu.tsx";
+import { SharePanel, type SharePanelHandle } from "./SharePanel.tsx";
 import { Sheet, type SheetHandle } from "./Sheet.tsx";
 import {
   clearHandoff,
@@ -44,12 +46,17 @@ export function App({ opened }: { opened: OpenedSheet | null }) {
   const [scale, setScale] = useState(1);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [linkDialog, setLinkDialog] = useState<"open" | "export" | null>(null);
+  // Counts openings. Closing takes a moment, and must not close a menu opened since.
+  const [commandMenu, setCommandMenu] = useState({ opening: 0, open: false });
+  const findAction = useCallback(() => setCommandMenu(({ opening }) => ({ opening: opening + 1, open: true })), []);
   const [codeOpen, setCodeOpen] = useState(false);
   const [codeWidth, setCodeWidth] = useState(420);
   const [changedLines, setChangedLines] = useState(NO_LINES);
   const editor = useRef<CodeEditorHandle>(null);
   const sheet = useRef<SheetHandle>(null);
   const file = useRef<HTMLInputElement>(null);
+  const sharePanel = useRef<SharePanelHandle>(null);
+  const nameField = useRef<HTMLInputElement>(null);
 
   const sharing = useSharing(
     opened,
@@ -71,6 +78,17 @@ export function App({ opened }: { opened: OpenedSheet | null }) {
     },
   );
   const { shared, viewOnly, leave, start } = sharing;
+
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (!isShortcut(event)) return;
+      event.preventDefault();
+      // Another dialog may be waiting for an answer.
+      if (!document.querySelector("dialog[open]")) findAction();
+    };
+    addEventListener("keydown", onKey, true);
+    return () => removeEventListener("keydown", onKey, true);
+  }, [findAction]);
 
   useEffect(() => void whoAmI().then(setAccount), []);
 
@@ -129,7 +147,76 @@ export function App({ opened }: { opened: OpenedSheet | null }) {
   }
 
   const type = detectType(source);
-  const pickFile = () => file.current!.click();
+  const fail = (error: Error) => setProblem({ line: null, message: error.message });
+  const goToAccount = () => location.assign(`${BASE}account/`);
+  const saveOrSignIn = () => (account ? void save().catch(fail) : signIn());
+  const canShare = hasServer && sharing.status.kind !== "ended";
+  const canSave = hasServer && !shared;
+  const hasHistory = Boolean(shared) && !viewOnly;
+  const makeCopy = () => replaceSheet(name, editor.current!.text());
+  function goToProblem(line: number) {
+    setCodeOpen(true);
+    editor.current!.goToLine(line);
+  }
+
+  const openItems: MenuItem[] = [
+    { label: "A file", detail: ".puml", onSelect: () => file.current!.click() },
+    { label: "A PlantUML link", detail: "From any site", onSelect: () => setLinkDialog("open") },
+    ...(!hasServer
+      ? []
+      : account
+        ? [{ label: "My diagrams", detail: account.email, onSelect: goToAccount }]
+        : [{ label: "My diagrams", detail: "Sign in", onSelect: signIn }]),
+  ];
+  const copyCode: MenuItem = {
+    label: "Copy code",
+    detail: "To the clipboard",
+    onSelect: () => void navigator.clipboard.writeText(source).catch(() => fail(new Error("The browser blocked copying."))),
+  };
+  const exportItems: MenuItem[] = [
+    { label: "SVG", detail: "Sharp at any size", disabled: !svg, onSelect: () => saveSvg(name, svg!) },
+    { label: "PNG", detail: "For documents and chat", disabled: !svg, onSelect: () => void savePng(name, svg!).catch(fail) },
+    { label: "PUML", detail: "The code", onSelect: () => saveSource(name, source) },
+    { label: "PlantUML link", detail: "Holds the diagram", onSelect: () => setLinkDialog("export") },
+    copyCode,
+  ];
+
+  /** Everything the menu on Ctrl+K offers right now. */
+  function commands(): Command[] {
+    const from = (verb: string, also: string, items: MenuItem[]) =>
+      items
+        .filter((item) => !item.disabled && item !== copyCode)
+        .map(({ label, detail, onSelect }): Command => ({ label: `${verb} ${label.replace(/^A /, "a ").replace(/^My /, "my ")}`, detail, also, run: onSelect }));
+    const list: (Command | false)[] = [
+      !viewOnly && { label: "Undo", also: "back", run: () => editor.current!.undo() },
+      !viewOnly && { label: "Redo", also: "again", run: () => editor.current!.redo() },
+      Boolean(problem?.line) && { label: "Go to the problem", detail: `Line ${problem!.line}`, also: "error mistake", run: () => goToProblem(problem!.line! - 1) },
+      ...(viewOnly
+        ? []
+        : insertsFor(type).map((item): Command => ({ label: `Insert ${item.label.toLowerCase()}`, also: "add", run: () => insert(item.lines) }))),
+      ...from("Export", "save download picture image", exportItems),
+      { label: copyCode.label, detail: copyCode.detail, run: copyCode.onSelect },
+      canSave && { label: "Save to my account", detail: account ? undefined : "Sign in first", also: "keep store", run: saveOrSignIn },
+      canShare && { label: "Share", detail: "Links to view or edit", also: "invite people send", run: () => sharePanel.current!.open() },
+      hasHistory && { label: "History", detail: "Compare and restore versions", also: "earlier previous", run: () => setHistoryOpen(true) },
+      viewOnly && { label: "Make a copy", detail: "To edit yourself", run: makeCopy },
+      !viewOnly && { label: "Rename the drawing", detail: name || "Untitled", also: "name title", run: () => (nameField.current!.focus(), nameField.current!.select()) },
+      { label: "Fit the drawing", also: "zoom all view", run: () => sheet.current!.fit() },
+      { label: "Zoom in", also: "bigger larger", run: () => sheet.current!.zoomBy(1.2) },
+      { label: "Zoom out", also: "smaller", run: () => sheet.current!.zoomBy(1 / 1.2) },
+      ...(viewOnly ? [] : from("Open", "load import", openItems)),
+      ...(viewOnly
+        ? []
+        : starters.map((starter): Command => ({
+            label: `New ${typeNames[starter.type].toLowerCase()}${starter.type === "mindmap" ? "" : " diagram"}`,
+            detail: starter.name,
+            also: "start example",
+            run: () => replaceSheet(starter.name, starter.source),
+          }))),
+      hasServer && { label: "Connect Claude or ChatGPT", also: "mcp ai assistant", run: () => location.assign(`${BASE}connect/`) },
+    ];
+    return list.filter((command) => command !== false);
+  }
 
   return (
     <div
@@ -154,17 +241,7 @@ export function App({ opened }: { opened: OpenedSheet | null }) {
         {!viewOnly && (
           <Menu
             label="Open"
-            items={[
-              { label: "A file", detail: ".puml", onSelect: pickFile },
-              { label: "A PlantUML link", detail: "From any site", onSelect: () => setLinkDialog("open") },
-              ...(hasServer
-                ? [
-                    account
-                      ? { label: "My diagrams", detail: account.email, onSelect: () => location.assign(`${BASE}account/`) }
-                      : { label: "My diagrams", detail: "Sign in", onSelect: signIn },
-                  ]
-                : []),
-            ]}
+            items={openItems}
           />
         )}
         <input
@@ -179,29 +256,11 @@ export function App({ opened }: { opened: OpenedSheet | null }) {
         />
         <Menu
           label="Export"
-          items={[
-            { label: "SVG", detail: "Sharp at any size", disabled: !svg, onSelect: () => saveSvg(name, svg!) },
-            {
-              label: "PNG",
-              detail: "For documents and chat",
-              disabled: !svg,
-              onSelect: () =>
-                void savePng(name, svg!).catch((error: Error) => setProblem({ line: null, message: error.message })),
-            },
-            { label: "PUML", detail: "The code", onSelect: () => saveSource(name, source) },
-            { label: "PlantUML link", detail: "Holds the diagram", onSelect: () => setLinkDialog("export") },
-            {
-              label: "Copy code",
-              detail: "To the clipboard",
-              onSelect: () =>
-                void navigator.clipboard
-                  .writeText(source)
-                  .catch(() => setProblem({ line: null, message: "The browser blocked copying." })),
-            },
-          ]}
+          items={exportItems}
         />
-        {hasServer && sharing.status.kind !== "ended" && (
+        {canShare && (
           <SharePanel
+            ref={sharePanel}
             shared={shared}
             signedIn={Boolean(account)}
             onSignIn={signIn}
@@ -209,19 +268,22 @@ export function App({ opened }: { opened: OpenedSheet | null }) {
             onAccess={sharing.setAccess}
           />
         )}
-        {shared && !viewOnly && (
+        {hasHistory && (
           <button type="button" className="bar-button bar-history" aria-haspopup="dialog" onClick={() => setHistoryOpen(true)}>
             History
           </button>
         )}
         {viewOnly && (
-          <button type="button" className="bar-button" onClick={() => replaceSheet(name, editor.current!.text())}>
+          <button type="button" className="bar-button" onClick={makeCopy}>
             Make a copy
           </button>
         )}
+        <button type="button" className="bar-button bar-extra bar-end" aria-haspopup="dialog" onClick={findAction}>
+          Find an action <kbd>{SHORTCUT}</kbd>
+        </button>
         {hasServer && (
           <a
-            className="bar-button bar-end"
+            className="bar-button bar-account"
             href={`${BASE}account/`}
             onClick={(event) => {
               if (account) return;
@@ -232,7 +294,7 @@ export function App({ opened }: { opened: OpenedSheet | null }) {
             {account ? "My diagrams" : "Sign in"}
           </a>
         )}
-        <a className={hasServer ? "bar-button bar-extra" : "bar-button bar-end"} href={REPOSITORY}>
+        <a className="bar-button bar-extra" href={REPOSITORY}>
           Source code
         </a>
       </header>
@@ -302,24 +364,22 @@ export function App({ opened }: { opened: OpenedSheet | null }) {
                   }
                 : undefined
             }
-            onSave={
-              hasServer && !shared
-                ? () =>
-                    account
-                      ? void save().catch((error: Error) => setProblem({ line: null, message: error.message }))
-                      : signIn()
-                : undefined
-            }
+            onSave={canSave ? saveOrSignIn : undefined}
+            nameField={nameField}
             onRename={viewOnly ? undefined : rename}
-            onGoToProblem={(line) => {
-              setCodeOpen(true);
-              editor.current!.goToLine(line);
-            }}
+            onGoToProblem={goToProblem}
             onZoom={(factor) => sheet.current!.zoomBy(factor)}
             onFit={() => sheet.current!.fit()}
           />
         </div>
       </main>
+      {commandMenu.open && (
+        <CommandMenu
+          key={commandMenu.opening}
+          commands={commands()}
+          onClose={() => setCommandMenu((now) => (now.opening === commandMenu.opening ? { ...now, open: false } : now))}
+        />
+      )}
       {linkDialog === "open" && <OpenLinkDialog onOpen={replaceSheet} onClose={() => setLinkDialog(null)} />}
       {linkDialog === "export" && <ExportLinkDialog source={source} onClose={() => setLinkDialog(null)} />}
       {historyOpen && shared && !viewOnly && (

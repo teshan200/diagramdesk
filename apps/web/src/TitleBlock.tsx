@@ -1,5 +1,5 @@
 import type { Problem } from "@diagramdesk/puml";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type Ref } from "react";
 import type { LinkStatus } from "./shared-sheet.ts";
 
 interface Link {
@@ -15,6 +15,7 @@ interface Props {
   name: string;
   type: string;
   scale: number;
+  nameField?: Ref<HTMLInputElement>;
   problem: Problem | null;
   /** How the shared copy is doing, when there is one. */
   link?: Link;
@@ -67,7 +68,7 @@ function Spoken({ problem, link }: { problem: Problem | null; link?: Link }) {
 }
 
 /** The information panel in the corner of a technical drawing. */
-export function TitleBlock({ name, type, scale, problem, link, onSave, onRename, onGoToProblem, onZoom, onFit }: Props) {
+export function TitleBlock({ name, type, scale, nameField, problem, link, onSave, onRename, onGoToProblem, onZoom, onFit }: Props) {
   return (
     <section className="title-block" aria-label="Title block">
       <Spoken problem={problem} link={link} />
@@ -103,6 +104,7 @@ export function TitleBlock({ name, type, scale, problem, link, onSave, onRename,
       <label className="cell cell-name">
         <span className="cell-label">Drawing</span>
         <input
+          ref={nameField}
           value={name}
           maxLength={80}
           placeholder="Untitled"
