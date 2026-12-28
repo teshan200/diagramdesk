@@ -100,6 +100,39 @@
   border-right: 1px solid var(--rule);
 }
 
+/* What you do, and what the sheet does */
+.moves {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 24px clamp(32px, 5vw, 80px);
+  align-items: start;
+  padding: clamp(56px, 9vh, 96px) var(--gutter) 0;
+}
+.moves p {
+  max-width: 30em;
+  margin: 12px 0 0;
+}
+.moves table {
+  width: 100%;
+  border-top: 1px solid var(--ink);
+  border-collapse: collapse;
+}
+.moves tbody :is(th, td) {
+  padding: 12px 24px 13px 0;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+  vertical-align: baseline;
+}
+.moves tbody th {
+  width: 42%;
+  font: 21px/1.25 var(--lettering);
+}
+.moves kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--ink-soft);
+  font: 14px/1.4 var(--mono);
+}
+
 /* What the sheet can do with other people, beside one real change to a drawing */
 .hands {
   display: grid;
@@ -187,16 +220,17 @@
   max-width: 100%;
   height: auto;
 }
-.contact a:nth-child(1) { grid-column: span 471; }
-.contact a:nth-child(2) { grid-column: span 327; }
-.contact a:nth-child(3) { grid-column: span 397; }
-.contact a:nth-child(4) { grid-column: span 247; }
-.contact a:nth-child(5) { grid-column: span 421; }
-.contact a:nth-child(6) { grid-column: span 322; }
-.contact a:nth-child(7) { grid-column: span 335; }
-.contact a:nth-child(8) { grid-column: span 364; }
-.contact a:not(:nth-child(4n + 1)) { border-left-width: 1px; }
-.contact a:nth-child(n + 5) { border-top-width: 1px; }
+.contact a:nth-child(1) { grid-column: span 495; }
+.contact a:nth-child(2) { grid-column: span 353; }
+.contact a:nth-child(3) { grid-column: span 594; }
+.contact a:nth-child(4) { grid-column: span 558; }
+.contact a:nth-child(5) { grid-column: span 363; }
+.contact a:nth-child(6) { grid-column: span 521; }
+.contact a:nth-child(7) { grid-column: span 457; }
+.contact a:nth-child(8) { grid-column: span 473; }
+.contact a:nth-child(9) { grid-column: span 512; }
+.contact a:not(:nth-child(3n + 1)) { border-left-width: 1px; }
+.contact a:nth-child(n + 4) { border-top-width: 1px; }
 
 /* Notes, revision table and title block, as in the corner of a real drawing */
 .closing {
@@ -290,8 +324,19 @@
   .wide-only {
     display: none;
   }
-  .hands {
+  :is(.moves, .hands) {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .moves tbody :is(tr, th, td) {
+    display: block;
+    width: auto;
+  }
+  .moves tbody th {
+    padding: 12px 0 2px;
+    border: 0;
+  }
+  .moves tbody td {
+    padding: 0 0 13px;
   }
   .opening {
     grid-template-columns: minmax(0, 1fr);
@@ -320,7 +365,11 @@
   .contact a:nth-child(-n + 2) {
     border-top-width: 0;
   }
-  .contact a:nth-child(even) {
+  /* The third is wide and takes a row of its own. */
+  .contact a:nth-child(3) {
+    grid-column: 1 / -1;
+  }
+  .contact a:is(:nth-child(2), :nth-child(5), :nth-child(7), :nth-child(9)) {
     border-left-width: 1px;
   }
   .closing {

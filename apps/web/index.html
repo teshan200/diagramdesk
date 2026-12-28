@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Diagram Desk: a drawing sheet for PlantUML</title>
-    <meta name="description" content="Type PlantUML and watch the drawing change. Share a sheet by link, edit it together, or draw with Claude and ChatGPT. Free and open source." />
+    <meta name="description" content="Change PlantUML in the code or on the drawing itself. Share a sheet by link, edit it together, or draw with Claude and ChatGPT. Free and open source." />
     <meta name="theme-color" content="#e6eae9" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#14191a" media="(prefers-color-scheme: dark)" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -29,14 +29,14 @@
         <div class="opening-text">
           <!-- with server -->
           <p>
-            Type the code and the drawing changes with it. Share the sheet by link, edit it together, or let
+            Change the code or the drawing, and the other follows. Share the sheet by link, edit it together, or let
             Claude or ChatGPT draw with you. Free and open source. No account needed to draw.
           </p>
           <!-- end -->
           <!-- without server -->
           <p>
-            Type the code and the drawing changes with it. Click an arrow or a box to reach the line that
-            made it. Free and open source. No account needed.
+            Change the code or the drawing, and the other follows. Click an arrow or a box to reach the line
+            that made it. Free and open source. No account needed.
           </p>
           <!-- end -->
           <a class="action" href="edit/">Open the editor</a>
@@ -44,6 +44,30 @@
       </section>
 
       <section id="bench" aria-label="Live example"></section>
+
+      <section class="moves" aria-labelledby="moves-title">
+        <div>
+          <h2 id="moves-title">Draw with the mouse, the keyboard or both</h2>
+          <p>
+            Everything you do on the drawing becomes ordinary PlantUML, and one undo takes it back. These work in the
+            <a href="edit/">editor</a>.
+          </p>
+        </div>
+        <table>
+          <thead class="visually-hidden">
+            <tr><th scope="col">You do this</th><th scope="col">This happens</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">Double-click a name</th><td>It changes on every line that uses it.</td></tr>
+            <tr><th scope="row">Drag from one shape to another</th><td>An arrow connects them. Pick its kind and give it a label.</td></tr>
+            <tr><th scope="row">Click a shape or an arrow</th><td>Colour it, add a note or delete it.</td></tr>
+            <tr><th scope="row">Drag a message up or down</th><td>Sequence diagrams take the new order. Participants move left and right.</td></tr>
+            <tr><th scope="row">Start typing</th><td>The editor suggests words that fit the diagram, and the names of your own shapes.</td></tr>
+            <tr><th scope="row">Press <kbd>Ctrl</kbd> <kbd>K</kbd></th><td>Find any action by typing its name, such as “export png”.</td></tr>
+            <tr><th scope="row">Open a PlantUML link</th><td>Paste it under Open, and the diagram inside it appears. The link’s site is never contacted.</td></tr>
+          </tbody>
+        </table>
+      </section>
 
       <section class="hands" aria-labelledby="hands-title">
         <div class="hands-text">
@@ -79,6 +103,13 @@
               </dd>
             </div>
             <div>
+              <dt>Go back</dt>
+              <dd>
+                Saved diagrams keep earlier versions. Compare one with the sheet as it is now, with the changes in red, and
+                restore it if you want it back.
+              </dd>
+            </div>
+            <div>
               <dt>Draw with Claude or ChatGPT</dt>
               <dd>
                 Connect one to your account and ask for a diagram or a change. Code with a mistake is not saved, and you can
@@ -98,11 +129,12 @@
       </section>
 
       <section class="register" aria-labelledby="register-title">
-        <h2 id="register-title">Eight kinds of drawing to start from</h2>
+        <h2 id="register-title">Nine kinds of drawing to start from</h2>
         <p>Each was drawn by the PlantUML engine from a few lines of code. Pick one to put it on the sheet above.</p>
         <div class="contact on-paper">
           <a href="edit/" data-sample="sequence"><img src="/samples/sequence.svg" alt="" width="471" height="451" /><span>Sequence</span></a>
           <a href="edit/" data-sample="class"><img src="/samples/class.svg" alt="" width="327" height="317" /><span>Class</span></a>
+          <a href="edit/" data-sample="c4"><img src="/samples/c4.svg" alt="" width="571" height="599" /><span>C4</span></a>
           <a href="edit/" data-sample="state"><img src="/samples/state.svg" alt="" width="397" height="399" /><span>State</span></a>
           <a href="edit/" data-sample="activity"><img src="/samples/activity.svg" alt="" width="247" height="302" /><span>Activity</span></a>
           <a href="edit/" data-sample="component"><img src="/samples/component.svg" alt="" width="369" height="302" /><span>Component</span></a>
@@ -121,7 +153,7 @@
             <li>If the code breaks, the last good drawing stays up and the bad line is named.</li>
             <li>Files are plain <code>.puml</code>, so they open in any PlantUML tool. SVG, PNG and PlantUML links export too.</li>
             <li>Activity diagrams and mind maps draw normally, but clicking their shapes does not find the code yet, so change those in the code.</li>
-            <li>C4 and other icon libraries do not load yet.</li>
+            <li>C4 is built in, with its colours and icons. AWS, Azure and other icon libraries do not load yet.</li>
           </ol>
         </div>
         <div class="revisions">
@@ -132,16 +164,19 @@
             </thead>
             <tbody>
               <tr><td>A</td><td>Live editor with linked code and drawing</td><td>Working</td></tr>
-              <tr><td>B</td><td>Rename, connect, reorder, colour, add notes and delete on the drawing</td><td>Working</td></tr>
+              <tr><td>B</td><td>Changes made on the drawing itself</td><td>Working</td></tr>
               <!-- with server -->
               <tr><td>C</td><td>Accounts, sharing by link and editing together</td><td>Working</td></tr>
               <tr><td>D</td><td>Draw with Claude and ChatGPT</td><td>In testing</td></tr>
+              <tr><td>E</td><td>Earlier versions of saved diagrams</td><td>Working</td></tr>
               <!-- end -->
               <!-- without server -->
               <tr><td>C</td><td>Accounts, sharing by link and editing together</td><td>Needs the server</td></tr>
               <tr><td>D</td><td>Draw with Claude and ChatGPT</td><td>Needs the server</td></tr>
+              <tr><td>E</td><td>Earlier versions of saved diagrams</td><td>Needs the server</td></tr>
               <!-- end -->
-              <tr><td>E</td><td>C4 and other icon libraries</td><td>Planned</td></tr>
+              <tr><td>F</td><td>C4 diagrams</td><td>Working</td></tr>
+              <tr><td>G</td><td>Azure and other icon libraries</td><td>Planned</td></tr>
             </tbody>
           </table>
         </div>

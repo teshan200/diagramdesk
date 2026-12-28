@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { starters } from "../packages/puml/src/index.ts";
 import { signUp } from "./people.ts";
 
 const drawing = (page: Page) => page.locator(".drawing svg");
@@ -30,6 +31,27 @@ test("picking a sample puts it on the live sheet", async ({ page }) => {
   await expect(drawing(page)).toContainText("Holding");
   await expect(page.getByLabel("PlantUML code")).toContainText("courier drops parcel");
   await expect(page.locator(".cell-type")).toContainText("State");
+});
+
+test("the C4 sample shows at once and can be edited", async ({ page }) => {
+  const requests = engineRequests(page);
+  await page.goto("/");
+  await page.getByRole("link", { name: "C4" }).click();
+  await expect(drawing(page)).toContainText("Bike owner");
+  expect(requests).toEqual([]);
+  await page.locator(".cm-line", { hasText: "Marks jobs done" }).click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.insertText('Rel(mechanic, parts, "Complains")');
+  await expect(drawing(page)).toContainText("Complains", { timeout: 15_000 });
+});
+
+test("every sample on the page is a starter, and the count is right", async ({ page }) => {
+  await page.goto("/");
+  const kinds = await page.locator("[data-sample]").evaluateAll((links) => links.map((link) => (link as HTMLElement).dataset.sample));
+  expect(kinds.toSorted()).toEqual(starters.map(({ type }) => type as string).toSorted());
+  const words = ["Eight", "Nine", "Ten", "Eleven"];
+  await expect(page.getByRole("heading", { name: `${words[kinds.length - 8]} kinds of drawing` })).toBeVisible();
 });
 
 test("an edited sheet carries on in the editor", async ({ page }) => {
@@ -73,7 +95,7 @@ test("tells people about accounts, sharing and the connector, and takes them the
   await page.goto("/");
   const section = page.getByRole("region", { name: "One sheet, several hands" });
   await expect(section.getByRole("term")).toHaveText([
-    "Keep your diagrams", "Let people watch", "Edit together", "Draw with Claude or ChatGPT",
+    "Keep your diagrams", "Let people watch", "Edit together", "Go back", "Draw with Claude or ChatGPT",
   ]);
   const revision = section.getByRole("img");
   await revision.scrollIntoViewIfNeeded();

@@ -35,7 +35,6 @@ Accounts, sharing and the connector need the server, so the GitHub Pages copy le
 
 PlantUML decides where shapes go, so a shape cannot be dragged to an exact spot.
 Shape links need position data from PlantUML, which it does not provide for activity diagrams and mind maps.
-Icon libraries such as C4 are not bundled yet, so `!include <C4/...>` fails.
 
 ## Run it
 

@@ -12,8 +12,7 @@ async function draw(name: string, source: string) {
 }
 const save = (name: string, svg: string) => writeFile(new URL(`../apps/web/public/samples/${name}.svg`, import.meta.url), svg);
 
-// The landing page shows the drawings that need no library.
-for (const { type, source } of starters.filter((starter) => starter.type !== "c4")) await save(type, await draw(type, source));
+for (const { type, source } of starters) await save(type, await draw(type, source));
 
 // One change to a drawing, marked in red the way the editor marks it.
 const before = `@startuml

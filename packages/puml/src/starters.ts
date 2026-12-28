@@ -153,7 +153,7 @@ System_Ext(parts, "Parts supplier")
 
 Rel(owner, site, "Books a repair", "HTTPS")
 Rel(mechanic, planner, "Marks jobs done")
-Rel(site, planner, "Asks for a slot", "JSON")
+Rel_R(site, planner, "Asks for a slot", "JSON")
 Rel(planner, jobs, "Reads and writes")
 Rel(planner, parts, "Orders tubes", "Email")
 @enduml
