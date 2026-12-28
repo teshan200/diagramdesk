@@ -1,74 +1,33 @@
-import { detectType, findProblem, insertLines, insertsFor, starters, typeNames, type Problem } from "@diagramdesk/puml";
-import { BrowserRenderer } from "@diagramdesk/render/browser";
-import EngineWorker from "@diagramdesk/render/browser-worker?worker";
+import { detectType, insertLines, insertsFor, starters, typeNames } from "@diagramdesk/puml";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { CodeEditor, type CodeEditorHandle } from "./CodeEditor.tsx";
 import { savePng, saveSource, saveSvg } from "./export.ts";
 import { Icon } from "./icons.tsx";
 import { Menu } from "./Menu.tsx";
 import { Sheet, type SheetHandle } from "./Sheet.tsx";
+import { clearHandoff, readHandoff, readSheet, saveSheet } from "./storage.ts";
 import { TitleBlock } from "./TitleBlock.tsx";
+import { useDrawing } from "./useDrawing.ts";
 
-const STORAGE_KEY = "diagramdesk:sheet";
 const REPOSITORY = "https://github.com/teshan200/diagramdesk";
-const REDRAW_DELAY = 120;
-
-function loadSheet(): { name: string; source: string } {
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null");
-    if (typeof saved?.name === "string" && typeof saved.source === "string") return saved;
-  } catch {
-    // Storage can be blocked or hold something unreadable. Start fresh.
-  }
-  return { name: starters[0]!.name, source: starters[0]!.source };
-}
-
 export function App() {
-  const [initial] = useState(loadSheet);
+  const [initial] = useState(() => readHandoff() ?? readSheet() ?? starters[0]!);
   const [name, setName] = useState(initial.name);
   const [source, setSource] = useState(initial.source);
-  const [svg, setSvg] = useState<string | null>(null);
-  const [problem, setProblem] = useState<Problem | null>(null);
+  const { svg, problem, setProblem, stale } = useDrawing(source);
   const [activeLine, setActiveLine] = useState<number | null>(null);
   const [hoverLine, setHoverLine] = useState<number | null>(null);
   const [scale, setScale] = useState(1);
   const [codeOpen, setCodeOpen] = useState(false);
   const [codeWidth, setCodeWidth] = useState(420);
-  const renderer = useRef<BrowserRenderer>(null);
   const editor = useRef<CodeEditorHandle>(null);
   const sheet = useRef<SheetHandle>(null);
   const file = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    const engine = new BrowserRenderer(() => new EngineWorker());
-    renderer.current = engine;
-    return () => engine.close();
-  }, []);
+  useEffect(clearHandoff, []);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      renderer.current!.render(source, false, (result) => {
-        if ("error" in result) {
-          setProblem({ line: null, message: result.error });
-          return;
-        }
-        const found = findProblem(result.svg);
-        setProblem(found);
-        // Keep the last good drawing on the sheet while the code is broken.
-        if (!found) setSvg(result.svg);
-      });
-    }, REDRAW_DELAY);
-    return () => clearTimeout(timer);
-  }, [source]);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({ name, source }));
-      } catch {
-        // Nothing useful to do when storage is full or blocked.
-      }
-    }, 300);
+    const timer = setTimeout(() => saveSheet({ name, source }), 300);
     return () => clearTimeout(timer);
   }, [name, source]);
 
@@ -92,8 +51,6 @@ export function App() {
   }
 
   const type = detectType(source);
-  // An old drawing's line numbers no longer match the code, so unlink the two.
-  const stale = Boolean(problem && svg);
 
   return (
     <div
@@ -102,7 +59,9 @@ export function App() {
       data-code-open={codeOpen || undefined}
     >
       <header className="bar">
-        <h1>Diagram Desk</h1>
+        <h1>
+          <a href="../">Diagram Desk</a>
+        </h1>
         <Menu
           label="New"
           items={starters.map((starter) => ({

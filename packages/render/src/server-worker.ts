@@ -8,21 +8,24 @@ import { MiniDocument, MiniSerializer, type MeasureText } from "./mini-dom.ts";
 
 const require = createRequire(import.meta.url);
 
-// Arimo has the same letter widths as Arial, which is what browsers usually
-// pick for PlantUML's default "sans-serif", so both sides lay out alike.
-function loadFont(weight: 400 | 700) {
-  const path = require.resolve(`@fontsource/arimo/files/arimo-latin-${weight}-normal.woff2`);
+function loadFont(family: string, weight: 400 | 700) {
+  const path = require.resolve(`@fontsource/${family}/files/${family}-latin-${weight}-normal.woff2`);
   return fontkit.create(readFileSync(path)) as fontkit.Font;
 }
-const regular = loadFont(400);
-const bold = loadFont(700);
+const loadFamily = (family: string) => ({ regular: loadFont(family, 400), bold: loadFont(family, 700) });
+// Open fonts with the letter widths of the ones PlantUML drawings ask for:
+// Arimo matches Arial, the usual "sans-serif", and DejaVu Sans is close to Verdana.
+const arimo = loadFamily("arimo");
+const dejavu = loadFamily("dejavu-sans");
 
 const measure: MeasureText = (font, text) => {
   const size = Number(/([\d.]+)px/.exec(font)?.[1] ?? 12);
-  const face = /bold|[6-9]00/.test(font) ? bold : regular;
+  const family = /verdana|dejavu/i.test(font) ? dejavu : arimo;
+  const face = /bold|[6-9]00/.test(font) ? family.bold : family.regular;
   const scale = size / face.unitsPerEm;
   return {
-    width: face.layout(text).advanceWidth * scale,
+    // Common fixed-width fonts are all six tenths of their height.
+    width: /mono|courier/i.test(font) ? text.length * size * 0.6 : face.layout(text).advanceWidth * scale,
     ascent: face.ascent * scale,
     descent: -face.descent * scale,
   };

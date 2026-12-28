@@ -4,6 +4,8 @@ An open-source editor for [PlantUML](https://plantuml.com) diagrams, where the c
 
 ![A sequence diagram open in Diagram Desk, with one message selected in red](docs/editor.png)
 
+**[Open Diagram Desk](https://teshan200.github.io/diagramdesk/)**
+
 Everything is drawn in your browser. Your diagrams are not sent anywhere.
 
 ## What works today
@@ -33,13 +35,15 @@ npm install
 npm run dev
 ```
 
-Then open http://localhost:5173.
+Then open http://localhost:5173. The editor is at http://localhost:5173/edit/.
+
+`npm run samples` redraws the landing page samples after a change to the starters. Maintainers put the site online with `npm run publish-site`.
 
 ## How it is put together
 
 | Folder | Contents |
 |---|---|
-| `apps/web` | The editor |
+| `apps/web` | The landing page and the editor |
 | `packages/puml` | Understanding PlantUML code, with no browser or server parts |
 | `packages/render` | Runs the PlantUML engine in a browser worker or a Node worker |
 

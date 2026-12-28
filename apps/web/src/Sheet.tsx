@@ -22,6 +22,8 @@ interface Props {
   label: string;
   stale: boolean;
   status: string | null;
+  /** Set when the sheet sits in a page that scrolls. Zooming then needs Ctrl. */
+  inPage?: boolean;
   activeLine: number | null;
   hoverLine: number | null;
   onHoverLine(line: number | null): void;
@@ -112,7 +114,7 @@ const lineOf = (target: EventTarget | null) => {
 };
 
 export function Sheet(props: Props) {
-  const { ref, svg, label, stale, status, activeLine, hoverLine, onHoverLine, onPickLine, onZoom } = props;
+  const { ref, svg, label, stale, status, inPage = false, activeLine, hoverLine, onHoverLine, onPickLine, onZoom } = props;
   const viewport = useRef<HTMLDivElement>(null);
   const drawing = useRef<HTMLDivElement>(null);
   const size = useRef<Size | null>(null);
@@ -178,6 +180,7 @@ export function Sheet(props: Props) {
     observer.observe(box);
     // React attaches wheel listeners as passive, which cannot stop page zoom.
     const onWheel = (event: WheelEvent) => {
+      if (inPage && !event.ctrlKey && !event.metaKey) return;
       event.preventDefault();
       const unit = event.deltaMode === 1 ? 16 : 1;
       if (event.ctrlKey || event.metaKey) {
@@ -195,7 +198,7 @@ export function Sheet(props: Props) {
       observer.disconnect();
       box.removeEventListener("wheel", onWheel);
     };
-  }, [fit, pan, zoomAt]);
+  }, [fit, pan, zoomAt, inPage]);
 
   useEffect(() => onZoom(view.s), [view.s, onZoom]);
 
@@ -265,6 +268,7 @@ export function Sheet(props: Props) {
     <div
       ref={viewport}
       className="viewport"
+      data-in-page={inPage || undefined}
       data-panning={panning || undefined}
       role="application"
       aria-label={`${label}. Arrow keys move the sheet, plus and minus zoom, zero fits it.`}
@@ -272,7 +276,10 @@ export function Sheet(props: Props) {
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
-      onPointerCancel={onPointerUp}
+      onPointerCancel={() => {
+        drag.current = null;
+        setPanning(false);
+      }}
       onPointerLeave={() => onHoverLine(null)}
       onKeyDown={onKeyDown}
     >

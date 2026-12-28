@@ -41,6 +41,12 @@ describe("links between drawing and code", () => {
   });
 });
 
+test("text carries the width it was laid out with", async () => {
+  const svg = await renderer.render(uml("!theme plain\nclass WWWWWWWW\nclass iiiiiiii"));
+  const width = (name: string) => Number(new RegExp(`textLength="([\\d.]+)"[^>]*>${name}<`).exec(svg)?.[1]);
+  expect(width("WWWWWWWW")).toBeGreaterThan(width("iiiiiiii") * 2);
+});
+
 describe("limits", () => {
   test("names the broken line", async () => {
     expect(findProblem(await renderer.render(uml("A -> B\nfoo ((")))).toEqual({ line: 3, message: "not valid PlantUML" });

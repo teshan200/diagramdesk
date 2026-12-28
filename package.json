@@ -15,6 +15,8 @@
   "scripts": {
     "dev": "npm run dev -w @diagramdesk/web",
     "build": "npm run build -w @diagramdesk/web",
+    "samples": "node scripts/samples.ts",
+    "publish-site": "node scripts/publish.ts",
     "lint": "oxlint --deny-warnings",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

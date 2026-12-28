@@ -103,16 +103,27 @@ export class MiniElement extends MiniNode {
     this.childNodes = [];
     if (value) this.appendChild(new MiniText(this.ownerDocument, String(value)));
   }
-  getBBox() {
+  /** This element's font in CSS shorthand. */
+  #font() {
     const size = Number.parseFloat(this.getAttribute("font-size") ?? "") || 12;
-    const font = `${this.getAttribute("font-weight") ?? ""} ${size}px`;
-    const box = this.ownerDocument.measure(font, this.textContent);
+    const style = this.getAttribute("font-style") ?? "normal";
+    const weight = this.getAttribute("font-weight") ?? "normal";
+    return `${style} ${weight} ${size}px ${this.getAttribute("font-family") ?? "sans-serif"}`;
+  }
+  getBBox() {
+    const box = this.ownerDocument.measure(this.#font(), this.textContent);
     return { x: 0, y: -box.ascent, width: box.width, height: box.ascent + box.descent };
   }
   override serialize(): string {
     let attributes = "";
     for (const [name, value] of this.attributes) {
       attributes += ` ${name}="${escapeAttribute(value)}"`;
+    }
+    // Fixes each text at the width it was laid out with, so it still fits its
+    // box on a device that lacks the font.
+    if (this.tagName === "text" && this.textContent.trim() && !this.attributes.has("textLength")) {
+      const { width } = this.ownerDocument.measure(this.#font(), this.textContent);
+      attributes += ` textLength="${width.toFixed(2)}" lengthAdjust="spacingAndGlyphs"`;
     }
     const inner = this.childNodes.map((child) => child.serialize()).join("");
     return inner

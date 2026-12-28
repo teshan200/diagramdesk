@@ -3,15 +3,83 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Diagram Desk</title>
-    <meta name="description" content="Draw PlantUML diagrams by typing or by working on the drawing itself. Free and open source." />
+    <title>Diagram Desk: a drawing sheet for PlantUML</title>
+    <meta name="description" content="Type PlantUML and watch the drawing change. Click a shape to reach the line that made it. Free, open source, no account." />
     <meta name="theme-color" content="#e6eae9" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#14191a" media="(prefers-color-scheme: dark)" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preload" href="/fonts/routed-gothic.ttf" as="font" type="font/ttf" crossorigin />
+    <script type="module" src="/src/landing.tsx"></script>
   </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+  <body class="landing">
+    <header class="top">
+      <p class="wordmark">Diagram Desk</p>
+      <a href="https://github.com/teshan200/diagramdesk">Source code</a>
+    </header>
+
+    <main>
+      <section class="opening">
+        <h1>A drawing sheet for PlantUML</h1>
+        <div class="opening-text">
+          <p>
+            Type the code and the drawing changes with it. Click an arrow or a box to reach the line that
+            made it. Free and open source, with no account.
+          </p>
+          <a class="action" href="edit/">Open the editor</a>
+        </div>
+      </section>
+
+      <section id="bench" aria-label="Live example"></section>
+
+      <section class="register" aria-labelledby="register-title">
+        <h2 id="register-title">Eight kinds of drawing to start from</h2>
+        <p>Each was drawn by the PlantUML engine from a few lines of code. Pick one to put it on the sheet above.</p>
+        <div class="contact on-paper">
+          <a href="edit/" data-sample="sequence"><img src="/samples/sequence.svg" alt="" width="471" height="451" /><span>Sequence</span></a>
+          <a href="edit/" data-sample="class"><img src="/samples/class.svg" alt="" width="327" height="317" /><span>Class</span></a>
+          <a href="edit/" data-sample="state"><img src="/samples/state.svg" alt="" width="397" height="399" /><span>State</span></a>
+          <a href="edit/" data-sample="activity"><img src="/samples/activity.svg" alt="" width="247" height="302" /><span>Activity</span></a>
+          <a href="edit/" data-sample="component"><img src="/samples/component.svg" alt="" width="369" height="302" /><span>Component</span></a>
+          <a href="edit/" data-sample="usecase"><img src="/samples/usecase.svg" alt="" width="282" height="207" /><span>Use case</span></a>
+          <a href="edit/" data-sample="er"><img src="/samples/er.svg" alt="" width="293" height="230" /><span>Entity relation</span></a>
+          <a href="edit/" data-sample="mindmap"><img src="/samples/mindmap.svg" alt="" width="319" height="186" /><span>Mind map</span></a>
+        </div>
+      </section>
+
+      <section class="closing on-paper">
+        <div class="notes">
+          <h2>Notes</h2>
+          <ol>
+            <li>Drawings are made in your browser. Your diagrams are not sent to a server.</li>
+            <li>The editor keeps your last sheet in this browser only. Export it if you want it anywhere else.</li>
+            <li>If the code breaks, the last good drawing stays up and the bad line is named.</li>
+            <li>Files are plain <code>.puml</code>, so they open in any PlantUML tool. SVG and PNG export too.</li>
+            <li>Activity diagrams and mind maps draw normally, but clicking their shapes does not find the code yet.</li>
+            <li>C4 and other icon libraries do not load yet.</li>
+          </ol>
+        </div>
+        <div class="revisions">
+          <h2>Revisions</h2>
+          <table>
+            <thead>
+              <tr><th scope="col">Rev</th><th scope="col">Change</th><th scope="col">State</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>A</td><td>Live editor with linked code and drawing</td><td>Working</td></tr>
+              <tr><td>B</td><td>Rename, connect and reorder on the drawing</td><td>Next</td></tr>
+              <tr><td>C</td><td>Share a sheet by link and edit it together</td><td>Planned</td></tr>
+              <tr><td>D</td><td>Draw with Claude and ChatGPT</td><td>Planned</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <footer class="imprint">
+          <p><span>Drawing</span>Diagram Desk</p>
+          <p><span>Licence</span><a href="https://github.com/teshan200/diagramdesk/blob/main/LICENSE">MIT</a></p>
+          <p><span>Drawn by</span><a href="https://github.com/teshan200">teshan200</a></p>
+          <p class="independent">Uses the PlantUML engine. An independent project, not affiliated with PlantUML.</p>
+          <a class="action" href="edit/">Open the editor</a>
+        </footer>
+      </section>
+    </main>
   </body>
 </html>

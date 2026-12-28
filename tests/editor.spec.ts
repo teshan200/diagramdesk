@@ -10,7 +10,7 @@ async function write(page: Page, source: string) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/edit/");
   await expect(drawing(page)).toBeVisible({ timeout: 15_000 });
 });
 

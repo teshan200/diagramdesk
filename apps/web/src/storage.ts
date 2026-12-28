@@ -1,0 +1,39 @@
+export interface SavedSheet {
+  name: string;
+  source: string;
+}
+
+const SHEET = "diagramdesk:sheet";
+const HANDOFF = "diagramdesk:handoff";
+
+function read(storage: () => Storage, key: string): SavedSheet | null {
+  try {
+    const saved = JSON.parse(storage().getItem(key) ?? "null");
+    if (typeof saved?.name === "string" && typeof saved.source === "string") return saved;
+  } catch {
+    // Storage can be blocked or hold something unreadable.
+  }
+  return null;
+}
+
+function write(storage: () => Storage, key: string, sheet: SavedSheet) {
+  try {
+    storage().setItem(key, JSON.stringify(sheet));
+  } catch {
+    // Nothing useful to do when storage is full or blocked.
+  }
+}
+
+export const readSheet = () => read(() => localStorage, SHEET);
+export const saveSheet = (sheet: SavedSheet) => write(() => localStorage, SHEET, sheet);
+
+/** Carries a sheet from the landing page to the editor, within this tab. */
+export const readHandoff = () => read(() => sessionStorage, HANDOFF);
+export const saveHandoff = (sheet: SavedSheet) => write(() => sessionStorage, HANDOFF, sheet);
+export function clearHandoff() {
+  try {
+    sessionStorage.removeItem(HANDOFF);
+  } catch {
+    // Blocked storage held nothing to clear.
+  }
+}

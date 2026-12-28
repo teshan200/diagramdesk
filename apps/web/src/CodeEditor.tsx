@@ -30,6 +30,8 @@ export interface CodeEditorHandle {
 interface Props {
   ref: Ref<CodeEditorHandle>;
   initialSource: string;
+  /** Line the cursor starts on. */
+  initialLine?: number;
   problem: Problem | null;
   hoverLine: number | null;
   onChange(source: string): void;
@@ -63,10 +65,10 @@ const highlight = HighlightStyle.define([
   { tag: tags.atom, color: "var(--code-text)" },
 ]);
 
-export function CodeEditor({ ref, initialSource, problem, hoverLine, onChange, onCursorLine }: Props) {
+export function CodeEditor({ ref, initialSource, initialLine = 0, problem, hoverLine, onChange, onCursorLine }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(null);
-  const start = useRef(initialSource);
+  const start = useRef({ source: initialSource, line: initialLine });
   const handlers = useRef({ onChange, onCursorLine });
   useEffect(() => {
     handlers.current = { onChange, onCursorLine };
@@ -76,7 +78,7 @@ export function CodeEditor({ ref, initialSource, problem, hoverLine, onChange, o
     const editor = new EditorView({
       parent: host.current!,
       state: EditorState.create({
-        doc: start.current,
+        doc: start.current.source,
         extensions: [
           lineNumbers(),
           highlightActiveLineGutter(),
@@ -100,6 +102,9 @@ export function CodeEditor({ ref, initialSource, problem, hoverLine, onChange, o
       }),
     });
     view.current = editor;
+    if (start.current.line) {
+      editor.dispatch({ selection: { anchor: editor.state.doc.line(start.current.line + 1).to } });
+    }
     return () => editor.destroy();
   }, []);
 
