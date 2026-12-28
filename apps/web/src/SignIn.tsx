@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, API, BASE, send, takeReturn } from "./api.ts";
 
 type Step = "sign-in" | "sign-up" | "forgot" | "reset";
@@ -45,6 +45,14 @@ export function SignIn({ forApp, token, error }: { forApp: boolean; token: strin
   useEffect(() => {
     send<{ email: boolean; github: boolean }>("GET", "options").then(setWays, (reason: Error) => setProblem(reason.message));
   }, []);
+
+  // The button that was pressed is gone after a change, so go to the new heading.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const shown = useRef(step);
+  useEffect(() => {
+    if (shown.current !== step) heading.current!.focus();
+    shown.current = step;
+  }, [step]);
 
   function go(next: Step) {
     setStep(next);
@@ -109,7 +117,7 @@ export function SignIn({ forApp, token, error }: { forApp: boolean; token: strin
   const entering = step === "sign-in" || step === "sign-up";
   return (
     <section className="sign-in" aria-labelledby="sign-in-title">
-      <h2 id="sign-in-title">{titles[step]}</h2>
+      <h2 id="sign-in-title" ref={heading} tabIndex={-1}>{titles[step]}</h2>
       {entering && forApp && <p>An app wants to use your Diagram Desk account. Sign in first. You choose what happens on the next page.</p>}
       {entering && !forApp && <p>With an account you can save diagrams, share them by link and edit together. Drawing needs no account.</p>}
       {ways && !ways.email && !ways.github && <p role="alert">Accounts are not set up on this server yet.</p>}
@@ -157,24 +165,23 @@ export function SignIn({ forApp, token, error }: { forApp: boolean; token: strin
           </button>
         </form>
       )}
-      {problem && (
-        <p className="problem-note" role="alert">
-          {problem}
-        </p>
-      )}
-      {sent && (
-        <p className="sent-note" role="status">
-          {sent}
-          {import.meta.env.DEV && (
-            <>
-              {" "}
-              <a href={`${API}outbox`} target="_blank" rel="noreferrer">
-                Development: open the test outbox
-              </a>
-            </>
-          )}
-        </p>
-      )}
+      {/* Screen readers only notice messages that appear inside something already there. */}
+      <div role="alert">{problem && <p className="problem-note">{problem}</p>}</div>
+      <div role="status">
+        {sent && (
+          <p className="sent-note">
+            {sent}
+            {import.meta.env.DEV && (
+              <>
+                {" "}
+                <a href={`${API}outbox`} target="_blank" rel="noreferrer">
+                  Development: open the test outbox
+                </a>
+              </>
+            )}
+          </p>
+        )}
+      </div>
       {step === "sign-up" && (
         <p>
           <a href={`${BASE}privacy/`}>What is kept about you</a>

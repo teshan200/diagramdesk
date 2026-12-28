@@ -60,6 +60,8 @@ export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
               disabled={item.disabled}
               onClick={() => {
                 setOpen(false);
+                // The item disappears. A dialog it opens gives the focus back to this button.
+                button.current!.focus();
                 item.onSelect();
               }}
             >

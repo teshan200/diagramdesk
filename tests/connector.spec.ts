@@ -1,5 +1,6 @@
 import { Client, StreamableHTTPClientTransport, type OAuthClientProvider } from "@modelcontextprotocol/client";
 import { expect, test, type Page } from "@playwright/test";
+import { check } from "./axe.ts";
 import { newEmail, openSheet, PASSWORD, person, petShop, signUp, SITE } from "./people.ts";
 
 const failures: string[] = [];
@@ -67,6 +68,7 @@ test("connecting, from signed out to a change that shows up live, to disconnecti
   await expect(page.locator("dl")).toContainText("Test Assistant");
   await expect(page.locator("dl")).toContainText("assistant.example");
   await expect(page.locator("dl")).toContainText(email);
+  await check(page, "allow an app");
   await page.getByRole("button", { name: "Allow", exact: true }).click();
   const client = await app.finish(await answer());
 
@@ -166,5 +168,6 @@ test("the drawing works inside a chat that blocks everything outside", async ({ 
   await expect.poll(async () => JSON.stringify(await heard("ui/update-model-context"))).toContain("class Hound");
   await view.getByRole("button", { name: "Open in Diagram Desk" }).click();
   await expect.poll(async () => (await heard("ui/open-link"))[0]?.params.url).toBe(made.structuredContent.url);
+  await check(chat, "drawing in a chat", chat.frames()[1]!);
   await chat.screenshot({ path: "test-results/chat-view.png" });
 });

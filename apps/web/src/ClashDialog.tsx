@@ -7,7 +7,11 @@ type Choice = "mine" | "theirs";
 export function ClashDialog({ clashes, onSettle }: { clashes: Clash[]; onSettle(choices: Choice[]): void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [choices, setChoices] = useState<(Choice | null)[]>(() => clashes.map(() => null));
-  useEffect(() => dialog.current!.showModal(), []);
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    dialog.current!.showModal();
+    return () => before?.focus();
+  }, []);
   const done = choices.every(Boolean);
   return (
     <dialog

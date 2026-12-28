@@ -2,31 +2,23 @@ import "@fontsource-variable/atkinson-hyperlegible-next";
 import "@fontsource/commit-mono";
 import "./styles.css";
 import "./account.css";
-import { StrictMode, useRef, useState } from "react";
+import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BASE, hasServer } from "./api.ts";
+import { useCopy } from "./useCopy.tsx";
 
 const ADDRESS = `${location.origin}${BASE}mcp`;
 const isLocal = ["localhost", "127.0.0.1"].includes(location.hostname);
 
 function CopyLine({ label, text }: { label: string; text: string }) {
-  const [copied, setCopied] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      input.current!.select();
-    }
-  }
+  const { input, copied, copy, spoken } = useCopy(text);
   return (
     <div className="copy-line">
       <input ref={input} readOnly aria-label={label} value={text} onFocus={(event) => event.target.select()} />
       <button type="button" className="outline" aria-label={`Copy ${label.toLowerCase()}`} onClick={copy}>
         {copied ? "Copied" : "Copy"}
       </button>
+      {spoken}
     </div>
   );
 }

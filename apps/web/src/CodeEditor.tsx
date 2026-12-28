@@ -15,7 +15,7 @@ import {
 } from "@codemirror/view";
 import { diffLines, type Problem } from "@diagramdesk/puml";
 import { tags } from "@lezer/highlight";
-import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { plantuml } from "./plantuml-language.ts";
 import { suggestions } from "./suggestions.ts";
 
@@ -124,6 +124,7 @@ function changedLines(doc: Text, after: string): ChangeSpec[] {
 }
 
 const NO_LINES: number[] = [];
+const HINT = "code-hint";
 const locked = new Compartment();
 const lock = (readOnly: boolean) => [EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)];
 
@@ -157,7 +158,7 @@ export function CodeEditor(props: Props) {
           syntaxHighlighting(highlight),
           autocompletion({ override: [suggestions], icons: false }),
           keymap.of([{ key: "Tab", run: acceptCompletion }, ...defaultKeymap, ...historyKeymap, indentWithTab]),
-          EditorView.contentAttributes.of({ "aria-label": "PlantUML code" }),
+          EditorView.contentAttributes.of({ "aria-label": "PlantUML code", "aria-describedby": HINT, tabindex: "0" }),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) handlers.current.onChange(update.state.doc.toString());
             if (update.docChanged || update.selectionSet) {
@@ -255,5 +256,26 @@ export function CodeEditor(props: Props) {
     [],
   );
 
-  return <div className="code" ref={host} />;
+  // Tab indents, so someone who came here with it must learn another way out.
+  const [byTab, setByTab] = useState(false);
+  const lastWasTab = useRef(false);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => void (lastWasTab.current = event.key === "Tab");
+    const onPointer = () => void (lastWasTab.current = false);
+    addEventListener("keydown", onKey, true);
+    addEventListener("pointerdown", onPointer, true);
+    return () => {
+      removeEventListener("keydown", onKey, true);
+      removeEventListener("pointerdown", onPointer, true);
+    };
+  }, []);
+
+  return (
+    <div className="code">
+      <div className="code-host" ref={host} onFocus={() => setByTab(lastWasTab.current)} onBlur={() => setByTab(false)} />
+      <p id={HINT} className="code-hint" hidden={!byTab || readOnly}>
+        Tab indents here. To move on, press Esc and then Tab.
+      </p>
+    </div>
+  );
 }

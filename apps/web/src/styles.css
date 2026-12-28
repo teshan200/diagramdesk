@@ -20,7 +20,9 @@
   --code-keyword: #1d5f86;
   --code-text: #4d5a26;
   --code-arrow: #1b2326;
-  --code-faint: #66757a;
+  --code-faint: #55646a;
+  /* Edges of fields people type in, which must stand out more than ruled lines. */
+  --field: #768384;
 
   --lettering: "Routed Gothic", "Atkinson Hyperlegible Next Variable", sans-serif;
   --text: "Atkinson Hyperlegible Next Variable", "Segoe UI", sans-serif;
@@ -42,7 +44,8 @@
     --code-keyword: #8cc3de;
     --code-text: #c2cf94;
     --code-arrow: #dfe6e5;
-    --code-faint: #84949a;
+    --code-faint: #94a4a9;
+    --field: #758586;
   }
   /* The desk goes dark. The paper stays paper, so the screen matches the export. */
   .sheet,
@@ -91,6 +94,14 @@ button {
 :focus-visible {
   outline: 2px solid var(--guide);
   outline-offset: -2px;
+}
+/* Headings take the focus only so that a screen reader reads on from there. */
+:is(h2, h3)[tabindex="-1"]:focus {
+  outline: none;
+}
+::placeholder {
+  color: var(--ink-soft);
+  opacity: 1;
 }
 
 .app {
@@ -241,7 +252,7 @@ button {
   min-width: 0;
   margin-top: 4px;
   padding: 6px 8px;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--field);
   border-radius: 0;
   background: var(--desk);
   font: 13px/1.4 var(--mono);
@@ -391,8 +402,27 @@ button {
   background: var(--panel);
 }
 .code,
+.code-host,
 .cm-editor {
   height: 100%;
+}
+.code {
+  position: relative;
+}
+.code-hint {
+  position: absolute;
+  z-index: 5;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  margin: 0;
+  padding: 8px 14px;
+  border-top: 1px solid var(--rule);
+  background: var(--panel);
+}
+.cm-editor .cm-content[contenteditable="false"]:focus-visible {
+  outline: 2px solid var(--guide);
+  outline-offset: -2px;
 }
 .cm-editor.cm-focused {
   outline: none;
@@ -791,7 +821,7 @@ button {
     bottom: 16px;
   }
 }
-.sheet-notice[role="status"] {
+.sheet-notice.is-done {
   border-color: var(--ink);
   color: var(--ink);
 }
@@ -1109,7 +1139,7 @@ button {
 }
 .history-bar select {
   padding: 5px 6px;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--field);
   border-radius: 0;
   background: var(--panel);
   color: inherit;
@@ -1238,5 +1268,17 @@ button {
   .history-pair figure + figure {
     border-top: 1px solid var(--ink);
     border-left: 0;
+  }
+}
+/* Small phones, and larger screens zoomed to 400%. */
+@media (max-width: 360px) {
+  .bar h1 {
+    padding: 0 8px;
+    font-size: 16px;
+    letter-spacing: 0;
+  }
+  .bar-button {
+    padding: 0 6px;
+    font-size: 14px;
   }
 }

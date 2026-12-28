@@ -321,9 +321,8 @@ export function useSheetEditing(
           }}
         />
       )}
-      <p className="sheet-notice" role={notice?.wrong === false ? "status" : "alert"} hidden={!notice}>
-        {notice?.text}
-      </p>
+      <div role="alert">{notice?.wrong && <p className="sheet-notice">{notice.text}</p>}</div>
+      <div role="status">{notice && !notice.wrong && <p className="sheet-notice is-done">{notice.text}</p>}</div>
     </>
   );
 

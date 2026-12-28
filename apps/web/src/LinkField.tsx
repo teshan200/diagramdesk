@@ -1,20 +1,10 @@
-import { useId, useRef, useState } from "react";
+import { useId } from "react";
+import { useCopy } from "./useCopy.tsx";
 
 /** A link to copy, with a button that does it. */
 export function LinkField({ label, hint, url }: { label: string; hint: string; url: string }) {
-  const [copied, setCopied] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
+  const { input, copied, copy, spoken } = useCopy(url);
   const id = useId();
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Without clipboard access, the selected text can still be copied by hand.
-      input.current!.select();
-    }
-  }
   return (
     <div className="link-field">
       <label htmlFor={id}>{label}</label>
@@ -23,6 +13,7 @@ export function LinkField({ label, hint, url }: { label: string; hint: string; u
       <button type="button" className="outline" aria-label={`Copy ${label.toLowerCase()}`} onClick={copy}>
         {copied ? "Copied" : "Copy"}
       </button>
+      {spoken}
     </div>
   );
 }

@@ -16,7 +16,8 @@ Everything is drawn in your browser. No account is needed. A diagram goes to a s
 - Drag the arrow handle beside a shape to another shape to connect them.
 - Click a shape or an arrow to colour it, add a note or delete it. Deleting a shape takes its arrows and notes along, and one undo brings them back.
 - In sequence diagrams, drag messages up and down and participants left and right.
-- With the sheet focused, Enter opens the tools for the current line, F2 renames and Delete removes. No mouse needed.
+- With the sheet focused, Enter opens the tools for the current line, F2 renames and Delete removes. No mouse needed. In the code, Tab indents; press Esc and then Tab to move on.
+- Pages, menus and dialogs are checked against the WCAG 2.2 AA rules that a program can test, in light and dark.
 - When the code breaks, the last good drawing stays up and the broken line is named.
 - Suggestions as you type: words that fit the kind of diagram, your own shape names, arrows, colours and themes. `Ctrl+Space` opens them any time.
 - Insert buttons that match the kind of diagram you are drawing.

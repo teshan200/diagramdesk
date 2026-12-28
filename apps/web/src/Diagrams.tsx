@@ -1,5 +1,5 @@
 import { typeNames } from "@diagramdesk/puml";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ApiError, BASE, listApps, listSheets, send, siteOf, viewLink,
   type Account, type ConnectedApp, type ListedSheet,
@@ -15,6 +15,8 @@ function whoCanOpen(sheet: ListedSheet): string {
 }
 
 export function Diagrams({ account }: { account: Account }) {
+  // Rows disappear together with their button. The heading then takes the focus.
+  const heading = useRef<HTMLHeadingElement>(null);
   const [sheets, setSheets] = useState<ListedSheet[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -32,6 +34,7 @@ export function Diagrams({ account }: { account: Account }) {
     try {
       await send(mine ? "DELETE" : "POST", mine ? `sheets/${sheet.id}` : `sheets/${sheet.id}/leave`);
       setSheets((old) => old!.filter((other) => other.id !== sheet.id));
+      heading.current!.focus();
       setProblem(null);
     } catch (error) {
       setProblem((error as Error).message);
@@ -41,7 +44,9 @@ export function Diagrams({ account }: { account: Account }) {
   return (
     <>
       <div className="account-head">
-        <h2>My diagrams</h2>
+        <h2 ref={heading} tabIndex={-1}>
+          My diagrams
+        </h2>
         <a className="solid" href={`${BASE}edit/`}>
           Open the editor
         </a>
@@ -91,6 +96,7 @@ export function Diagrams({ account }: { account: Account }) {
 }
 
 function Apps() {
+  const heading = useRef<HTMLHeadingElement>(null);
   const [apps, setApps] = useState<ConnectedApp[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -102,6 +108,7 @@ function Apps() {
     try {
       await send("POST", "apps/disconnect", { id: app.id });
       setApps((old) => old!.filter((other) => other.id !== app.id));
+      heading.current!.focus();
       setProblem(null);
     } catch (error) {
       setProblem((error as Error).message);
@@ -110,7 +117,7 @@ function Apps() {
 
   return (
     <section className="settings" aria-labelledby="apps-title">
-      <h3 id="apps-title">Connected apps</h3>
+      <h3 id="apps-title" ref={heading} tabIndex={-1}>Connected apps</h3>
       {apps?.length ? (
         <ul className="apps">
           {apps.map((app) => (
@@ -139,6 +146,7 @@ function Apps() {
 }
 
 function Settings({ account }: { account: Account }) {
+  const heading = useRef<HTMLHeadingElement>(null);
   const [deleting, setDeleting] = useState(false);
   const [password, setPassword] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
@@ -167,7 +175,7 @@ function Settings({ account }: { account: Account }) {
 
   return (
     <section className="settings" aria-labelledby="account-title">
-      <h3 id="account-title">Account</h3>
+      <h3 id="account-title" ref={heading} tabIndex={-1}>Account</h3>
       <p>
         Signed in as <strong>{account.email}</strong>. <a href={`${BASE}privacy/`}>What is kept about you</a>
       </p>
@@ -193,7 +201,10 @@ function Settings({ account }: { account: Account }) {
           <button type="submit" className="solid">
             Delete my account
           </button>{" "}
-          <button type="button" className="outline" onClick={() => setDeleting(false)}>
+          <button type="button" className="outline" onClick={() => {
+              setDeleting(false);
+              heading.current!.focus();
+            }}>
             Cancel
           </button>
         </form>

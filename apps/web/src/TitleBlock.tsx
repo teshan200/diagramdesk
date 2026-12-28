@@ -1,4 +1,5 @@
 import type { Problem } from "@diagramdesk/puml";
+import { useEffect, useState } from "react";
 import type { LinkStatus } from "./shared-sheet.ts";
 
 interface Link {
@@ -42,12 +43,36 @@ function describe({ status, viewOnly, isPrivate, note }: Link): string {
   }
 }
 
+/** Half-typed code is often wrong for a moment, which is not worth saying aloud. */
+const SETTLED = 1500;
+
+/** Tells screen readers about trouble, and about its end. Every single save would be too much. */
+function Spoken({ problem, link }: { problem: Problem | null; link?: Link }) {
+  const trouble = [
+    problem && (problem.line ? `Line ${problem.line}: ${problem.message}` : problem.message),
+    link && !["saved", "saving"].includes(link.status.kind) && describe(link),
+  ]
+    .filter(Boolean)
+    .join(". ");
+  const [said, setSaid] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setSaid((old) => trouble || (old && "No problems")), SETTLED);
+    return () => clearTimeout(timer);
+  }, [trouble]);
+  return (
+    <p className="visually-hidden" role="status">
+      {said}
+    </p>
+  );
+}
+
 /** The information panel in the corner of a technical drawing. */
 export function TitleBlock({ name, type, scale, problem, link, onSave, onRename, onGoToProblem, onZoom, onFit }: Props) {
   return (
     <section className="title-block" aria-label="Title block">
+      <Spoken problem={problem} link={link} />
       {link && (
-        <div className="cell cell-link" role="status" data-problem={["refused", "ended"].includes(link.status.kind) || undefined}>
+        <div className="cell cell-link" data-problem={["refused", "ended"].includes(link.status.kind) || undefined}>
           <span className="cell-label">Saved</span>
           {link.onSignIn ? (
             <button type="button" className="cell-action" onClick={link.onSignIn}>
@@ -91,7 +116,7 @@ export function TitleBlock({ name, type, scale, problem, link, onSave, onRename,
         <span className="cell-label">Type</span>
         <span className="cell-value">{type}</span>
       </div>
-      <div className="cell cell-check" role="status" data-problem={problem ? true : undefined}>
+      <div className="cell cell-check" data-problem={problem ? true : undefined}>
         <span className="cell-label">Check</span>
         {problem?.line ? (
           <button type="button" className="problem" title={problem.message} onClick={() => onGoToProblem(problem.line! - 1)}>

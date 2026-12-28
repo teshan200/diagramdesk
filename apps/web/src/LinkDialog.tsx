@@ -22,15 +22,19 @@ interface OpenProps {
   onClose(): void;
 }
 
+/** Closing it this way, and not just removing it, gives the focus back. */
+const closeAround = (element: Element) => element.closest("dialog")!.close();
+
 export function OpenLinkDialog({ onOpen, onClose }: OpenProps) {
   const [link, setLink] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const id = useId();
-  async function open(event: FormEvent) {
+  async function open(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const form = event.currentTarget;
     const result = await readLink(link);
     if ("refused" in result) return setProblem(result.refused);
-    onClose();
+    closeAround(form);
     onOpen(result.name, result.source);
   }
   return (
@@ -62,7 +66,7 @@ export function OpenLinkDialog({ onOpen, onClose }: OpenProps) {
           <button type="submit" className="solid" disabled={!link.trim()}>
             Open
           </button>
-          <button type="button" className="outline" onClick={onClose}>
+          <button type="button" className="outline" onClick={(event) => closeAround(event.currentTarget)}>
             Cancel
           </button>
         </div>
@@ -95,7 +99,7 @@ export function ExportLinkDialog({ source, onClose }: { source: string; onClose(
           )}
         </>
       )}
-      <button type="button" className="outline" onClick={onClose}>
+      <button type="button" className="outline" onClick={(event) => closeAround(event.currentTarget)}>
         Close
       </button>
     </Dialog>

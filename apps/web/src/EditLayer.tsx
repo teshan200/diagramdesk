@@ -90,7 +90,7 @@ export function EditLayer(props: Props) {
           onArrow={(arrow) => props.onConnect(mode.to!, arrow)}
         />
       ) : (
-        <div ref={tools} className="part-tools" role="toolbar" aria-label="Edit selection" style={{ ...place, maxWidth: bounds.w - 16 }}>
+        <div ref={tools} className="part-tools" role="toolbar" aria-label={isArrow ? `Edit arrow ${text ?? ""}`.trim() : isNote(selected.name) ? "Edit note" : `Edit ${text ?? selected.name}`} style={{ ...place, maxWidth: bounds.w - 16 }}>
           {text !== null && (
             <button type="button" onClick={() => props.onMode({ kind: "rename" })}>
               {isArrow ? "Label" : "Rename"}

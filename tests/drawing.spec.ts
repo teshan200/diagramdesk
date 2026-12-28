@@ -181,7 +181,7 @@ test("a note can be added to a shape and deleted again", async ({ page }) => {
   await expect.poll(() => saved(page)).toContain("note right of Dog : Barks\n@enduml");
   await page.keyboard.press("Escape");
   await page.locator(".drawing text", { hasText: "Barks" }).click();
-  await expect(page.getByRole("toolbar", { name: "Edit selection" }).getByRole("button")).toHaveText(["Delete"]);
+  await expect(page.getByRole("toolbar", { name: /^Edit / }).getByRole("button")).toHaveText(["Delete"]);
   await page.getByRole("button", { name: "Delete" }).click();
   await expect.poll(() => saved(page)).toBe(shapes);
 });
@@ -192,7 +192,7 @@ test("the Delete key removes a shape with its arrows, and one undo brings them b
   await page.keyboard.press("Delete");
   await expect.poll(() => saved(page)).toBe("@startuml\nactor Ann\nparticipant Cy\nCy -> Ann : third\n@enduml");
   await expect(page.getByRole("status").filter({ hasText: "Deleted Bob" })).toHaveText("Deleted Bob with 2 arrows. Undo brings it all back.");
-  await expect(page.getByRole("toolbar", { name: "Edit selection" })).toHaveCount(0);
+  await expect(page.getByRole("toolbar", { name: /^Edit / })).toHaveCount(0);
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(() => saved(page)).toBe(talk);
 });
@@ -219,7 +219,7 @@ test("the tools stay on the sheet on a phone", async ({ page }) => {
   await open(page, talk);
   for (const name of ["Ann", "Bob", "Cy"]) {
     await part(page, name).click();
-    const tools = (await page.getByRole("toolbar", { name: "Edit selection" }).boundingBox())!;
+    const tools = (await page.getByRole("toolbar", { name: /^Edit / }).boundingBox())!;
     const sheet = (await page.locator(".viewport").boundingBox())!;
     expect(tools.x).toBeGreaterThanOrEqual(sheet.x);
     expect(tools.y).toBeGreaterThanOrEqual(sheet.y);
