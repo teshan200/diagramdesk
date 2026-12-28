@@ -1,0 +1,30 @@
+{
+  "name": "diagramdesk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "An open-source, interactive editor for PlantUML diagrams.",
+  "license": "MIT",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "npm run dev -w @diagramdesk/web",
+    "build": "npm run build -w @diagramdesk/web",
+    "lint": "oxlint --deny-warnings",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:browser": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "oxlint": "^1.100.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

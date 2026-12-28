@@ -1,0 +1,19 @@
+# Third-party notices
+
+Diagram Desk is MIT licensed. It is built with these projects, which keep their own licences.
+
+| Project | Used for | Licence |
+|---|---|---|
+| [PlantUML](https://plantuml.com) (`@plantuml/core`), © Arnaud Roques | Drawing the diagrams | MIT |
+| [Routed Gothic](https://github.com/dse/routed-gothic), © 2017 Darren Embry | Headings and title block | SIL OFL 1.1 ([copy](apps/web/public/fonts/routed-gothic-LICENSE.md)) |
+| [Atkinson Hyperlegible Next](https://www.brailleinstitute.org/freefont/) | Interface text | SIL OFL 1.1 |
+| [Commit Mono](https://commitmono.com) | Code | SIL OFL 1.1 |
+| [Arimo](https://fonts.google.com/specimen/Arimo) | Measuring text on the server | SIL OFL 1.1 |
+| [CodeMirror](https://codemirror.net) | Code editor | MIT |
+| [React](https://react.dev) | Interface | MIT |
+| [DOMPurify](https://github.com/cure53/DOMPurify) | Cleaning SVG before display | Apache 2.0 or MPL 2.0 |
+| [fontkit](https://github.com/foliojs/fontkit) | Reading font files | MIT |
+
+Routed Gothic is a reserved font name, so its files are shipped exactly as published.
+
+Diagram Desk is an independent project. It is not affiliated with or endorsed by PlantUML.

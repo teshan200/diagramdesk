@@ -1,0 +1,572 @@
+@font-face {
+  font-family: "Routed Gothic";
+  src: url("/fonts/routed-gothic.ttf") format("truetype");
+  font-display: swap;
+}
+
+/* Red is reserved. It marks what is selected, changed or wrong, and nothing else. */
+:root {
+  color-scheme: light;
+  --desk: #e6eae9;
+  --panel: #f1f4f3;
+  --paper: #f8f9f8;
+  --ink: #1b2326;
+  --ink-soft: #536064;
+  --rule: #aab5b5;
+  --rule-soft: #d3dad9;
+  --red: #c8321f;
+  --guide: #2f7199;
+  --guide-wash: #d6e6ee;
+  --code-keyword: #1d5f86;
+  --code-text: #4d5a26;
+  --code-arrow: #1b2326;
+  --code-faint: #66757a;
+
+  --lettering: "Routed Gothic", "Atkinson Hyperlegible Next Variable", sans-serif;
+  --text: "Atkinson Hyperlegible Next Variable", "Segoe UI", sans-serif;
+  --mono: "Commit Mono", Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --desk: #14191a;
+    --panel: #1c2324;
+    --ink: #dfe6e5;
+    --ink-soft: #9caaab;
+    --rule: #4a5758;
+    --rule-soft: #2c3637;
+    --red: #f0705c;
+    --guide: #8cc3de;
+    --guide-wash: #203a47;
+    --code-keyword: #8cc3de;
+    --code-text: #c2cf94;
+    --code-arrow: #dfe6e5;
+    --code-faint: #84949a;
+  }
+  /* The desk goes dark. The paper stays paper, so the screen matches the export. */
+  .sheet {
+    --paper: #e9eceb;
+    --ink: #1b2326;
+    --ink-soft: #4f5b5f;
+    --rule: #97a3a3;
+    --red: #bb2c1a;
+    --guide: #2f7199;
+    --guide-wash: #cfe0e9;
+    color: var(--ink);
+  }
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  margin: 0;
+  background: var(--desk);
+  color: var(--ink);
+  font: 15px/1.4 var(--text);
+  overflow: hidden;
+}
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+button {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 2px solid var(--guide);
+  outline-offset: -2px;
+}
+
+.app {
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: 44px minmax(0, 1fr);
+}
+
+/* Top bar */
+.bar {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid var(--rule);
+  background: var(--panel);
+}
+.bar h1 {
+  align-self: center;
+  margin: 0;
+  padding: 0 22px 0 16px;
+  font: 400 21px/1 var(--lettering);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.bar-button {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  padding: 0 13px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.bar-button:hover,
+.bar-button[aria-expanded="true"] {
+  background: var(--guide-wash);
+}
+.bar-end {
+  margin-left: auto;
+  color: var(--ink-soft);
+}
+.menu {
+  position: relative;
+}
+.menu-list {
+  position: absolute;
+  z-index: 20;
+  top: 100%;
+  left: 0;
+  min-width: 270px;
+  border: 1px solid var(--rule);
+  background: var(--panel);
+}
+.menu-list button {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  width: 100%;
+  padding: 8px 13px;
+  text-align: left;
+}
+.menu-list button + button {
+  border-top: 1px solid var(--rule-soft);
+}
+.menu-list button:is(:hover, :focus-visible) {
+  background: var(--guide-wash);
+}
+.menu-list button:disabled {
+  color: var(--ink-soft);
+  cursor: default;
+}
+.menu-detail {
+  color: var(--ink-soft);
+}
+
+/* Work area */
+.desk {
+  display: grid;
+  grid-template-columns: var(--code-width) 1px 72px minmax(0, 1fr);
+  min-height: 0;
+}
+.code-panel {
+  min-width: 0;
+  background: var(--panel);
+}
+.code,
+.cm-editor {
+  height: 100%;
+}
+.cm-editor.cm-focused {
+  outline: none;
+}
+.cm-editor .cm-scroller {
+  font: 14px/1.6 var(--mono);
+}
+.cm-editor .cm-content {
+  padding: 14px 0;
+  caret-color: var(--ink);
+}
+.cm-editor .cm-cursor {
+  border-left: 2px solid var(--ink);
+}
+.cm-editor .cm-gutters {
+  border: 0;
+  background: transparent;
+  color: var(--code-faint);
+}
+.cm-editor .cm-lineNumbers .cm-gutterElement {
+  min-width: 34px;
+  padding: 0 8px 0 4px;
+}
+.cm-editor .cm-gutter-lint {
+  width: 12px;
+}
+.cm-editor .cm-lint-marker-error {
+  width: 4px;
+  height: 100%;
+  margin-left: 2px;
+  background: var(--red);
+  content: none;
+}
+.cm-editor .cm-lintRange-error {
+  background: none;
+  text-decoration: underline wavy var(--red);
+  text-underline-offset: 4px;
+}
+.cm-editor .cm-activeLine {
+  background: color-mix(in srgb, var(--rule-soft) 45%, transparent);
+}
+.cm-editor .cm-activeLineGutter {
+  background: transparent;
+  color: var(--ink);
+}
+.cm-editor .cm-line.cm-linked {
+  background: var(--guide-wash);
+}
+.cm-editor .cm-selectionBackground,
+.cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground {
+  background: var(--guide-wash);
+}
+.cm-editor .cm-tooltip {
+  border: 1px solid var(--rule);
+  background: var(--panel);
+  color: var(--ink);
+}
+.cm-editor .cm-diagnostic {
+  border-left: 4px solid var(--red);
+  font-family: var(--text);
+}
+
+.divider {
+  position: relative;
+  z-index: 2;
+  background: var(--rule);
+  cursor: col-resize;
+  touch-action: none;
+}
+.divider::after {
+  position: absolute;
+  inset: 0 -5px;
+  content: "";
+}
+.divider:is(:hover, :focus-visible) {
+  outline: 1px solid var(--guide);
+  outline-offset: 0;
+}
+
+.tools {
+  overflow-y: auto;
+  border-right: 1px solid var(--rule);
+  background: var(--panel);
+}
+.tools button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  height: 58px;
+  border-bottom: 1px solid var(--rule-soft);
+  font-size: 12px;
+  line-height: 1.1;
+}
+.tools button:hover {
+  background: var(--guide-wash);
+}
+.icon {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.2;
+}
+
+/* Sheet */
+.sheet {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+.viewport {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--desk);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.viewport[data-panning] {
+  cursor: grabbing;
+}
+.paper {
+  position: absolute;
+  background: var(--paper);
+}
+.drawing {
+  position: absolute;
+  transition: opacity 120ms;
+}
+.drawing[data-stale] {
+  opacity: 0.45;
+}
+.zones {
+  position: absolute;
+  overflow: hidden;
+  border: 1px solid var(--rule);
+  pointer-events: none;
+}
+.zones-inner {
+  position: absolute;
+  border: 1px solid var(--ink);
+}
+.zone {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  color: var(--ink-soft);
+  font: 13px/1 var(--lettering);
+}
+.zone-column {
+  top: 0;
+}
+.zone-row {
+  left: 0;
+}
+.zone-column + .zone-column {
+  border-left: 1px solid var(--rule);
+}
+.zone-row + .zone-row {
+  border-top: 1px solid var(--rule);
+}
+.sheet-status {
+  position: absolute;
+  top: 44px;
+  left: 50%;
+  margin: 0;
+  padding: 0 8px;
+  background: var(--paper);
+  color: var(--ink-soft);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+/* Parts of the drawing. PlantUML writes colours inline, hence !important. */
+.drawing [data-source-line] {
+  cursor: pointer;
+}
+.drawing .hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 12;
+  pointer-events: stroke;
+}
+.drawing .is-hovered :is(rect, line, path, polygon, polyline, ellipse, circle):not(.hit) {
+  stroke: var(--guide) !important;
+}
+.drawing .is-hovered text {
+  fill: var(--guide) !important;
+}
+.drawing .is-active :is(rect, line, path, polygon, polyline, ellipse, circle):not(.hit) {
+  stroke: var(--red) !important;
+  stroke-width: 1.6 !important;
+}
+.drawing .is-active:is(.message, .link) polygon {
+  fill: var(--red) !important;
+}
+.drawing .is-active text {
+  fill: var(--red) !important;
+}
+
+/* Title block */
+.title-block {
+  position: absolute;
+  right: 34px;
+  bottom: 34px;
+  display: grid;
+  grid-template-columns: 240px 196px;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+}
+.cell {
+  position: relative;
+  display: block;
+  height: 40px;
+  padding: 15px 8px 0;
+  overflow: hidden;
+}
+.cell-type,
+.cell-scale {
+  border-left: 1px solid var(--ink);
+}
+.cell-check,
+.cell-scale {
+  border-top: 1px solid var(--ink);
+}
+.cell-label {
+  position: absolute;
+  top: 3px;
+  left: 8px;
+  color: var(--ink-soft);
+  font-size: 11px;
+  line-height: 1;
+}
+.cell-value,
+.cell input {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  font: 18px/22px var(--lettering);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cell input {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.cell input:focus {
+  outline: none;
+}
+.cell-name:hover {
+  background: var(--guide-wash);
+}
+.cell-name:focus-within {
+  outline: 2px solid var(--guide);
+  outline-offset: -2px;
+}
+.cell-check[data-problem] {
+  color: var(--red);
+}
+.problem {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  font: 15px/22px var(--text);
+  text-align: left;
+  text-decoration: underline;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cell-scale {
+  padding: 0;
+}
+.scale {
+  position: absolute;
+  inset: 0 0 0 46px;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) 30px 38px;
+}
+.scale output {
+  align-self: center;
+  font: 17px/1 var(--lettering);
+  text-align: center;
+}
+.scale button {
+  font: 18px/1 var(--lettering);
+}
+.scale button:hover {
+  background: var(--guide-wash);
+}
+.scale .fit {
+  border-left: 1px solid var(--rule);
+  font-size: 16px;
+}
+.cell-scale .cell-label {
+  top: 14px;
+}
+
+.code-toggle {
+  display: none;
+}
+
+/* Phone: the sheet comes first, and the code slides over it. */
+@media (max-width: 760px) {
+  .app {
+    grid-template-rows: 44px minmax(0, 1fr) 46px;
+  }
+  .bar h1 {
+    padding: 0 10px 0 12px;
+    font-size: 19px;
+  }
+  .bar-button {
+    padding: 0 10px;
+  }
+  .bar-end {
+    display: none;
+  }
+  .menu-list {
+    position: fixed;
+    top: 44px;
+    right: 0;
+    left: 0;
+  }
+  .menu-list button {
+    padding: 12px 13px;
+  }
+  .desk {
+    position: relative;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) 58px;
+  }
+  .divider {
+    display: none;
+  }
+  .sheet {
+    grid-row: 1;
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .viewport {
+    position: relative;
+    inset: auto;
+  }
+  .title-block {
+    position: static;
+    grid-template-columns: minmax(0, 1fr) 196px;
+    border-width: 1px 0 0;
+  }
+  .cell {
+    height: 44px;
+  }
+  .tools {
+    grid-row: 2;
+    display: flex;
+    overflow: auto hidden;
+    border-top: 1px solid var(--rule);
+    border-right: 0;
+  }
+  .tools button {
+    flex: 1 0 68px;
+    border-right: 1px solid var(--rule-soft);
+    border-bottom: 0;
+  }
+  .code-panel {
+    position: absolute;
+    z-index: 10;
+    right: 0;
+    bottom: 58px;
+    left: 0;
+    height: 55%;
+    border-top: 1px solid var(--ink);
+    visibility: hidden;
+  }
+  .app[data-code-open] .code-panel {
+    visibility: visible;
+  }
+  .cm-editor .cm-scroller {
+    font-size: 16px;
+  }
+  .code-toggle {
+    display: block;
+    border-top: 1px solid var(--rule);
+    background: var(--panel);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
