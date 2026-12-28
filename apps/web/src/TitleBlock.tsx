@@ -5,7 +5,9 @@ interface Link {
   status: LinkStatus;
   people: number;
   viewOnly: boolean;
-  keyRefused?: boolean;
+  isPrivate: boolean;
+  note?: string;
+  onSignIn?(): void;
 }
 interface Props {
   name: string;
@@ -14,14 +16,16 @@ interface Props {
   problem: Problem | null;
   /** How the shared copy is doing, when there is one. */
   link?: Link;
+  /** Offered while the sheet is only in this browser. */
+  onSave?(): void;
   onRename?(name: string): void;
   onGoToProblem(line: number): void;
   onZoom(factor: number): void;
   onFit(): void;
 }
 
-function describe({ status, viewOnly, keyRefused }: Link): string {
-  const watching = keyRefused ? "This edit link no longer works. View only" : "View only, updates live";
+function describe({ status, viewOnly, isPrivate, note }: Link): string {
+  const watching = note ?? "View only, updates live";
   switch (status.kind) {
     case "refused":
     case "ended":
@@ -33,19 +37,36 @@ function describe({ status, viewOnly, keyRefused }: Link): string {
     case "saving":
       return viewOnly ? watching : "Saving";
     case "saved":
-      return viewOnly ? watching : "Saved for everyone with the link";
+      return viewOnly ? watching : isPrivate ? "Saved to your account" : "Saved for everyone it is shared with";
   }
 }
 
 /** The information panel in the corner of a technical drawing. */
-export function TitleBlock({ name, type, scale, problem, link, onRename, onGoToProblem, onZoom, onFit }: Props) {
+export function TitleBlock({ name, type, scale, problem, link, onSave, onRename, onGoToProblem, onZoom, onFit }: Props) {
   return (
     <section className="title-block" aria-label="Title block">
       {link && (
         <div className="cell cell-link" role="status" data-problem={["refused", "ended"].includes(link.status.kind) || undefined}>
-          <span className="cell-label">Shared</span>
-          <span className="cell-value">{describe(link)}</span>
+          <span className="cell-label">Saved</span>
+          {link.onSignIn ? (
+            <button type="button" className="cell-action" onClick={link.onSignIn}>
+              {describe(link)}
+            </button>
+          ) : (
+            <span className="cell-value">{describe(link)}</span>
+          )}
           {link.people > 1 && link.status.kind !== "ended" && <span className="people">{link.people} here</span>}
+        </div>
+      )}
+      {onSave && (
+        <div className="cell cell-link">
+          <span className="cell-label">Saved</span>
+          <span className="cell-value">
+            In this browser only.{" "}
+            <button type="button" className="cell-action" onClick={onSave}>
+              Save to my account
+            </button>
+          </span>
         </div>
       )}
       <label className="cell cell-name">

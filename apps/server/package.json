@@ -8,10 +8,18 @@
     ".": "./src/server.ts"
   },
   "scripts": {
-    "start": "node src/main.ts"
+    "start": "node --env-file-if-exists=../../.env src/main.ts"
   },
   "dependencies": {
+    "@diagramdesk/puml": "^0.1.0",
     "@hono/node-server": "^2.2.0",
-    "hono": "^5.0.6"
+    "better-auth": "^1.7.32",
+    "disposable-email-domains-js": "^2.11.0",
+    "hono": "^5.0.6",
+    "mailchecker": "^6.0.21",
+    "nodemailer": "^11.4.1"
+  },
+  "devDependencies": {
+    "@types/nodemailer": "^8.0.2"
   }
 }

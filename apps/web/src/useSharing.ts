@@ -1,8 +1,8 @@
 import type { Clash } from "@diagramdesk/puml";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { API, editLink, viewLink, type OpenedSheet } from "./api.ts";
+import { API, viewLink, type Access, type OpenedSheet } from "./api.ts";
 import { SharedSheet, type LinkStatus } from "./shared-sheet.ts";
-import { forgetShared, rememberShared, type SavedSheet } from "./storage.ts";
+import type { SavedSheet } from "./storage.ts";
 
 interface Page {
   read(): SavedSheet;
@@ -23,47 +23,39 @@ export function useSharing(opened: OpenedSheet | null, { name, source }: SavedSh
   });
 
   const ended = status.kind === "ended";
-  const id = shared?.sheet.id;
-  const key = shared?.key ?? null;
+  const sheet = shared?.sheet;
+  const id = sheet?.id;
+  const canEdit = Boolean(shared?.access.role);
   useEffect(() => {
-    if (!shared || !id) return;
-    history.replaceState(null, "", key ? editLink(id, key) : viewLink(id));
-    const sheet = new SharedSheet({
+    if (!sheet) return;
+    // Access belongs to the account, so the address never needs to hold the key.
+    if (canEdit) history.replaceState(null, "", viewLink(sheet.id));
+    const live = new SharedSheet({
       api: API,
-      key,
-      sheet: shared.sheet,
+      canEdit,
+      sheet,
       read: () => latest.current.read(),
       write: (next) => latest.current.write(next),
       onStatus: (next) => {
         setStatus(next);
-        if (next.kind === "ended") {
-          setClashes(null);
-          forgetShared(id);
-        }
+        if (next.kind === "ended") setClashes(null);
       },
       onClash: (list) => setClashes((old) => ({ id: (old?.id ?? 0) + 1, list })),
       onPeople: setPeople,
     });
-    link.current = sheet;
+    link.current = live;
     return () => {
-      sheet.close();
+      live.close();
       link.current = null;
     };
-    // A new key means a new link. The sheet it starts from comes along with it.
-  }, [shared, id, key]);
+  }, [sheet, canEdit]);
 
   useEffect(() => {
     link.current?.changed();
   }, [name, source]);
 
   useEffect(() => {
-    if (!id) return;
-    if (key) rememberShared({ id, key, name });
-    else if (opened?.keyRefused) forgetShared(id);
-  }, [id, key, name, opened]);
-
-  useEffect(() => {
-    if (!id || !key) return;
+    if (!id || !canEdit) return;
     const onLeave = (event: BeforeUnloadEvent) => {
       if (leaving.current || !link.current) return;
       // After sharing ends, this page holds the only copy.
@@ -71,7 +63,7 @@ export function useSharing(opened: OpenedSheet | null, { name, source }: SavedSh
     };
     addEventListener("beforeunload", onLeave);
     return () => removeEventListener("beforeunload", onLeave);
-  }, [id, key, ended]);
+  }, [id, canEdit, ended]);
 
   const leave = useCallback(() => {
     leaving.current = true;
@@ -83,10 +75,10 @@ export function useSharing(opened: OpenedSheet | null, { name, source }: SavedSh
     people,
     clashes,
     /** Someone with only a view link, or anyone once sharing has ended. */
-    viewOnly: Boolean(shared) && (!key || ended),
+    viewOnly: Boolean(shared) && (!canEdit || ended),
     start: setShared,
-    replaceKey(next: string) {
-      setShared((old) => old && { ...old, sheet: link.current?.base ?? old.sheet, key: next });
+    setAccess(access: Access) {
+      setShared((old) => old && { ...old, access });
     },
     /** Call when the text is safe elsewhere, so leaving raises no warning. */
     leave,

@@ -132,6 +132,8 @@ button {
 }
 .bar-end {
   margin-left: auto;
+}
+.bar-extra {
   color: var(--ink-soft);
 }
 .menu {
@@ -250,6 +252,22 @@ button {
   padding: 0;
   border-color: var(--rule);
   border-left: 0;
+}
+.share-check {
+  display: flex;
+  gap: 9px;
+  align-items: baseline;
+  margin-bottom: 10px;
+  cursor: pointer;
+}
+.share-check input {
+  margin: 0;
+  accent-color: var(--ink);
+}
+.share-panel hr {
+  margin: 2px 0 14px;
+  border: 0;
+  border-top: 1px solid var(--rule-soft);
 }
 .share-more {
   display: flex;
@@ -769,6 +787,14 @@ button {
   padding-right: 64px;
   font: 15px/22px var(--text);
 }
+.cell-action {
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.cell-link > .cell-action {
+  font: 15px/22px var(--text);
+}
 .people {
   position: absolute;
   right: 8px;
@@ -836,7 +862,7 @@ button {
   .bar-button {
     padding: 0 10px;
   }
-  .bar-end {
+  .is-editor :is(.bar-end, .bar-extra) {
     display: none;
   }
   .menu-list,

@@ -1,10 +1,13 @@
+import { detectType } from "@diagramdesk/puml";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { streamSSE } from "hono/streaming";
+import { ADDRESS_HEADER, type Auth } from "./auth.ts";
 import { addressGroup, RateLimit } from "./limits.ts";
-import type { SharedSheet, SheetStore } from "./store.ts";
+import type { Mail } from "./mail.ts";
+import { MAX_SHEETS, type Access, type Role, type SharedSheet, type SheetStore } from "./store.ts";
 
 export const MAX_SOURCE_BYTES = 100 * 1024;
 const MAX_NAME = 80;
@@ -16,13 +19,20 @@ export interface Limits {
   save: number;
   read: number;
   wrongKey: number;
+  /** Limits on signing in, signing up and sending mail. */
+  auth: boolean;
   /** Live connections one address may hold open. */
   watch: number;
 }
-const defaultLimits: Limits = { create: 10, save: 240, read: 600, wrongKey: 30, watch: 40 };
+export const defaultLimits: Limits = { auth: true, create: 20, save: 240, read: 600, wrongKey: 30, watch: 40 };
 
 interface Options {
   store: SheetStore;
+  auth: Auth;
+  /** The site's public address. */
+  url: string;
+  /** For development and tests: mail that would have been sent, readable by anyone. */
+  outbox?: Mail[];
   /** The built website. Left out when Vite serves it. */
   site?: string;
   limits?: Partial<Limits>;
@@ -30,8 +40,12 @@ interface Options {
   trustProxy?: boolean;
 }
 
-type News = { event: "sheet"; sheet: SharedSheet } | { event: "removed" } | { event: "people"; count: number };
-type Watcher = (news: News) => void;
+type News = { event: "sheet"; sheet: SharedSheet } | { event: "removed"; message: string } | { event: "people"; count: number };
+interface Watcher {
+  user: string | null;
+  role: Role;
+  hear(news: News): void;
+}
 
 // Diagrams come from strangers, so nothing on the page may load or send elsewhere.
 const CONTENT_POLICY = [
@@ -46,7 +60,9 @@ const CONTENT_POLICY = [
   "frame-ancestors 'none'",
 ].join("; ");
 
-export function createApp({ store, site, limits: custom, trustProxy = false }: Options) {
+const DELETED: News = { event: "removed", message: "This sheet was deleted." };
+
+export function createApp({ store, auth, url, outbox, site, limits: custom, trustProxy = false }: Options) {
   const limits = { ...defaultLimits, ...custom };
   const creates = new RateLimit(limits.create);
   const saves = new RateLimit(limits.save);
@@ -56,28 +72,32 @@ export function createApp({ store, site, limits: custom, trustProxy = false }: O
   const connections = new Map<string, number>();
 
   const tell = (id: string, news: News) => {
-    for (const watcher of watchers.get(id) ?? []) watcher(news);
+    for (const watcher of watchers.get(id) ?? []) watcher.hear(news);
+  };
+  /** Lets go of anyone whose access to a sheet has just changed. */
+  const recheck = (id: string) => {
+    for (const watcher of watchers.get(id) ?? []) {
+      const access = store.access(id, watcher.user);
+      if (!access || (!access.role && !access.public)) {
+        watcher.hear({ event: "removed", message: "This sheet is no longer shared with you." });
+      } else if (access.role !== watcher.role) {
+        watcher.hear({ event: "removed", message: "You can no longer edit this sheet." });
+      }
+    }
   };
   const addressOf = (c: Context) => {
     const forwarded = trustProxy ? c.req.header("x-forwarded-for")?.split(",").at(-1)?.trim() : undefined;
     return addressGroup(forwarded || getConnInfo(c).remote.address || "unknown");
   };
-  const fail = (c: Context, status: 400 | 403 | 404 | 413 | 429, error: string) => c.json({ error }, status);
+  const fail = (c: Context, status: 400 | 401 | 403 | 404 | 413 | 429, error: string) => c.json({ error }, status);
   const tooMany = (c: Context) => {
     c.header("Retry-After", "60");
     return fail(c, 429, "Too many requests. Wait a minute and try again.");
   };
-  const notFound = (c: Context) => fail(c, 404, "This sheet does not exist, or is no longer shared.");
+  const notFound = (c: Context) => fail(c, 404, "This sheet does not exist, or has been deleted.");
+  const signInFirst = (c: Context) => fail(c, 401, "Sign in first.");
 
-  /** Checks the edit key. Returns the refusal to send, or null when it fits. */
-  const refuseKey = (c: Context, id: string) => {
-    const address = addressOf(c);
-    if (wrongKeys.isSpent(address)) return tooMany(c);
-    const key = /^Bearer (.+)$/.exec(c.req.header("authorization") ?? "")?.[1];
-    if (key && store.canEdit(id, key)) return null;
-    wrongKeys.allow(address);
-    return fail(c, 403, "This edit link no longer works.");
-  };
+  const userOf = (c: Context) => auth.userId(c.req.raw.headers);
 
   async function readBody(c: Context) {
     const body: unknown = await c.req.json().catch(() => null);
@@ -108,7 +128,17 @@ export function createApp({ store, site, limits: custom, trustProxy = false }: O
     return c.json({ error: "The server had a problem. Try again." }, 500);
   });
 
+  const refuseView = (c: Context, user: string | null) =>
+    fail(c, user ? 403 : 401, user ? "This sheet is private." : "This sheet is private. Sign in if it was shared with you.");
+
   const api = new Hono();
+  const origin = new URL(url).origin;
+  api.use(async (c, next) => {
+    // Browsers say which site a request comes from. Only this site may change things.
+    const from = c.req.header("origin");
+    if (c.req.method !== "GET" && from && from !== origin) return fail(c, 403, "This request came from another site.");
+    return next();
+  });
   const refuseFlood = (c: Context) => {
     // The rest of the upload is never read, so this connection cannot be used again.
     c.header("Connection", "close");
@@ -119,29 +149,52 @@ export function createApp({ store, site, limits: custom, trustProxy = false }: O
 
   api.get("/health", (c) => c.json({ ok: true }));
 
+  api.get("/options", (c) => c.json(auth.ways));
+  if (outbox) api.get("/outbox", (c) => c.json(outbox));
+
+  api.on(["GET", "POST"], "/auth/*", (c) => {
+    const headers = new Headers(c.req.raw.headers);
+    headers.set(ADDRESS_HEADER, addressOf(c));
+    return auth.handler(new Request(c.req.raw, { headers }));
+  });
+
+  api.get("/sheets", async (c) => {
+    if (!reads.allow(addressOf(c))) return tooMany(c);
+    const user = await userOf(c);
+    if (!user) return signInFirst(c);
+    return c.json({ sheets: store.list(user).map(({ source, ...sheet }) => ({ ...sheet, type: detectType(source) })) });
+  });
+
   api.post("/sheets", async (c) => {
     if (!creates.allow(addressOf(c))) return tooMany(c);
+    const user = await userOf(c);
+    if (!user) return signInFirst(c);
     const body = await readBody(c);
     if (!body) return fail(c, 400, "Send a name and source.");
     if (isTooLong(body.source)) return fail(c, 413, TOO_LONG);
-    return c.json(store.create(body.name, body.source), 201);
+    const sheet = store.create(user, body.name, body.source);
+    if (!sheet) return fail(c, 403, `An account can hold ${MAX_SHEETS} diagrams. Delete some first.`);
+    return c.json({ sheet, access: store.access(sheet.id, user) }, 201);
   });
 
-  api.get("/sheets/:id", (c) => {
+  api.get("/sheets/:id", async (c) => {
     if (!reads.allow(addressOf(c))) return tooMany(c);
-    const sheet = store.get(c.req.param("id"));
-    if (!sheet) return notFound(c);
-    store.markOpened(sheet.id);
-    const canEdit = c.req.header("authorization") !== undefined && refuseKey(c, sheet.id) === null;
-    return c.json({ sheet, canEdit });
+    const id = c.req.param("id");
+    const user = await userOf(c);
+    const access = store.access(id, user);
+    if (!access) return notFound(c);
+    if (!access.role && !access.public) return refuseView(c, user);
+    return c.json({ sheet: store.get(id), access });
   });
 
   api.put("/sheets/:id", async (c) => {
     if (!saves.allow(addressOf(c))) return tooMany(c);
     const id = c.req.param("id");
-    if (!store.get(id)) return notFound(c);
-    const refusal = refuseKey(c, id);
-    if (refusal) return refusal;
+    const user = await userOf(c);
+    if (!user) return signInFirst(c);
+    const access = store.access(id, user);
+    if (!access) return notFound(c);
+    if (!access.role) return fail(c, 403, "You can no longer edit this sheet.");
     const body = await readBody(c);
     if (!body) return fail(c, 400, "Send a name, source and revision.");
     if (isTooLong(body.source)) return fail(c, 413, TOO_LONG);
@@ -152,27 +205,75 @@ export function createApp({ store, site, limits: custom, trustProxy = false }: O
     return c.json({ revision: result.saved.revision });
   });
 
-  api.post("/sheets/:id/key", (c) => {
+  /** Joining is the only step where an edit key is checked, so guesses are counted here. */
+  api.post("/sheets/:id/join", async (c) => {
+    const address = addressOf(c);
+    if (wrongKeys.isSpent(address)) return tooMany(c);
     const id = c.req.param("id");
-    if (!store.get(id)) return notFound(c);
-    return refuseKey(c, id) ?? c.json({ key: store.replaceKey(id) });
+    const user = await userOf(c);
+    if (!user) return signInFirst(c);
+    if (!store.access(id, user)) return notFound(c);
+    const body = (await c.req.json().catch(() => null)) as { key?: unknown } | null;
+    const access = store.access(id, user)!;
+    if (!access.role) {
+      const result = store.join(id, user, typeof body?.key === "string" ? body.key : "");
+      if (result === "full") return fail(c, 403, "Too many people can already edit this sheet.");
+      if (result === "wrong") {
+        wrongKeys.allow(address);
+        return fail(c, 403, "This edit link no longer works.");
+      }
+    }
+    return c.json({ sheet: store.get(id), access: store.access(id, user) });
+  });
+
+  api.post("/sheets/:id/leave", async (c) => {
+    const user = await userOf(c);
+    if (!user) return signInFirst(c);
+    store.leave(c.req.param("id"), user);
+    recheck(c.req.param("id"));
+    return c.json({ ok: true });
+  });
+
+  /** Runs something only the owner may do. */
+  const asOwner = async (c: Context, id: string, action: () => void | Promise<void>) => {
+    const user = await userOf(c);
+    if (!user) return signInFirst(c);
+    const access = store.access(id, user);
+    if (!access) return notFound(c);
+    if (access.role !== "owner") return fail(c, 403, "Only the owner of this sheet can do that.");
+    await action();
+    return c.json({ access: store.access(id, user) });
+  };
+
+  api.post("/sheets/:id/links", async (c) => {
+    const id = c.req.param("id");
+    const body = (await c.req.json().catch(() => null)) as { public?: unknown; edit?: unknown } | null;
+    if (typeof body?.public !== "boolean" && typeof body?.edit !== "boolean") {
+      return fail(c, 400, "Send public or edit, as true or false.");
+    }
+    return asOwner(c, id, () => {
+      if (typeof body.public === "boolean") store.setPublic(id, body.public);
+      if (typeof body.edit === "boolean") store.setEditLink(id, body.edit);
+      recheck(id);
+    });
   });
 
   api.delete("/sheets/:id", (c) => {
     const id = c.req.param("id");
-    if (!store.get(id)) return notFound(c);
-    const refusal = refuseKey(c, id);
-    if (refusal) return refusal;
-    store.remove(id);
-    tell(id, { event: "removed" });
-    return c.json({ ok: true });
+    return asOwner(c, id, () => {
+      store.remove(id);
+      tell(id, DELETED);
+    });
   });
 
-  api.get("/sheets/:id/events", (c) => {
+  api.get("/sheets/:id/events", async (c) => {
     const address = addressOf(c);
     if (!reads.allow(address)) return tooMany(c);
     const id = c.req.param("id");
-    if (!store.get(id)) return notFound(c);
+    const user = await userOf(c);
+    const access: Access | null = store.access(id, user);
+    if (!access) return notFound(c);
+    if (!access.role && !access.public) return refuseView(c, user);
     const open = connections.get(address) ?? 0;
     if ((watchers.get(id)?.size ?? 0) >= MAX_WATCHERS || open >= limits.watch) return tooMany(c);
 
@@ -182,10 +283,14 @@ export function createApp({ store, site, limits: custom, trustProxy = false }: O
       const group = watchers.get(id) ?? new Set<Watcher>();
       let latest: News[] = [];
       let wake = () => {};
-      const watcher: Watcher = (news) => {
-        // A slow reader only needs the newest of each kind.
-        latest = [...latest.filter((waiting) => waiting.event !== news.event), news];
-        wake();
+      const watcher: Watcher = {
+        user,
+        role: access.role,
+        hear(news) {
+          // A slow reader only needs the newest of each kind.
+          latest = [...latest.filter((waiting) => waiting.event !== news.event), news];
+          wake();
+        },
       };
       group.add(watcher);
       watchers.set(id, group);
@@ -202,7 +307,7 @@ export function createApp({ store, site, limits: custom, trustProxy = false }: O
       stream.onAbort(leave);
       try {
         const sheet = store.get(id);
-        watcher(sheet ? { event: "sheet", sheet } : { event: "removed" });
+        watcher.hear(sheet ? { event: "sheet", sheet } : DELETED);
         tell(id, { event: "people", count: group.size });
         while (group.has(watcher) && !stream.aborted) {
           const next = latest.shift();
@@ -239,5 +344,9 @@ export function createApp({ store, site, limits: custom, trustProxy = false }: O
       }),
     );
   }
-  return app;
+  return {
+    app,
+    /** Tells anyone watching these sheets that they are gone. */
+    announceDeleted: (ids: string[]) => ids.forEach((id) => tell(id, DELETED)),
+  };
 }

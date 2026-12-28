@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "vitest";
-import { startServer } from "../../server/src/server.ts";
+import { startWorld, type Person } from "../../server/test/people.ts";
 import { SharedSheet, type LinkStatus, type SheetState } from "../src/shared-sheet.ts";
 import type { SavedSheet } from "../src/storage.ts";
 import type { Clash } from "@diagramdesk/puml";
@@ -10,19 +10,19 @@ afterEach(async () => {
 });
 
 async function serve(port = 0, database = ":memory:") {
-  const server = await startServer({ database, port, limits: { save: 1e6, read: 1e6, create: 1e6 } });
+  const world = await startWorld({ database, port });
+  const { server } = world;
   cleanup.push(() => server.close().catch(() => {}));
-  const api = `http://127.0.0.1:${server.port}/api/`;
+  const api = `${world.root}/api/`;
+  // Everyone here shares one account, so access is not what these tests are about.
+  const owner = port ? world.person() : await world.member("ann@example.org");
   const create = async (source: string) =>
-    (await (await fetch(`${api}sheets`, { method: "POST", body: JSON.stringify({ name: "Sheet", source }) })).json()) as {
-      sheet: SheetState;
-      key: string;
-    };
-  const current = async (id: string) => (await (await fetch(`${api}sheets/${id}`)).json()).sheet as SheetState;
-  return { server, api, create, current };
+    (await owner.call("POST", "/sheets", { name: "Sheet", source })).json.sheet as SheetState;
+  const current = async (id: string) => (await owner.call("GET", `/sheets/${id}`)).json.sheet as SheetState;
+  return { server, api, create, current, owner, world };
 }
 
-function open(api: string, sheet: SheetState, key: string | null) {
+function open(api: string, sheet: SheetState, who: Person, canEdit = true) {
   const person = {
     text: { name: sheet.name, source: sheet.source } as SavedSheet,
     status: { kind: "offline" } as LinkStatus,
@@ -35,7 +35,8 @@ function open(api: string, sheet: SheetState, key: string | null) {
     link: null as unknown as SharedSheet,
   };
   const link = new SharedSheet({
-    api, key, sheet,
+    api, canEdit, sheet,
+    fetch: (input, init) => who.send(String(input), { ...init, redirect: "follow" }),
     read: () => person.text,
     write: (next) => {
       person.text = next;
@@ -52,9 +53,9 @@ const lines = (...all: string[]) => all.join("\n");
 const eventually = <T>(read: () => T) => expect.poll(read, { timeout: 10_000, interval: 20 });
 
 test("two people edit different lines at once and both see everything", async () => {
-  const { api, create, current } = await serve();
-  const { sheet, key } = await create(lines("a", "b", "c"));
-  const [ann, bob, viewer] = [open(api, sheet, key), open(api, sheet, key), open(api, sheet, null)];
+  const { api, create, current, owner } = await serve();
+  const sheet = await create(lines("a", "b", "c"));
+  const [ann, bob, viewer] = [open(api, sheet, owner), open(api, sheet, owner), open(api, sheet, owner, false)];
   await eventually(() => viewer.people).toBe(3);
   ann.type((text) => text.replace("a", "ann"));
   bob.type((text) => text.replace("c", "bob"));
@@ -64,9 +65,9 @@ test("two people edit different lines at once and both see everything", async ()
 });
 
 test("edits to the same line ask, and the choice reaches everyone", async () => {
-  const { api, create } = await serve();
-  const { sheet, key } = await create(lines("a", "b", "c"));
-  const [ann, bob] = [open(api, sheet, key), open(api, sheet, key)];
+  const { api, create, owner } = await serve();
+  const sheet = await create(lines("a", "b", "c"));
+  const [ann, bob] = [open(api, sheet, owner), open(api, sheet, owner)];
   await eventually(() => ann.people).toBe(2);
   ann.type((text) => text.replace("b", "from ann"));
   bob.type((text) => text.replace("b", "from bob"));
@@ -82,9 +83,9 @@ test("edits to the same line ask, and the choice reaches everyone", async () => 
 });
 
 test("changes wait while someone is in the middle of a drag", async () => {
-  const { api, create } = await serve();
-  const { sheet, key } = await create(lines("a", "b"));
-  const [ann, bob] = [open(api, sheet, key), open(api, sheet, key)];
+  const { api, create, owner } = await serve();
+  const sheet = await create(lines("a", "b"));
+  const [ann, bob] = [open(api, sheet, owner), open(api, sheet, owner)];
   await eventually(() => ann.people).toBe(2);
   ann.link.hold(true);
   bob.type((text) => `${text}\nnew`);
@@ -104,36 +105,55 @@ test("work done while the server is away is saved when it returns", async () => 
   cleanup.push(() => rmSync(folder, { recursive: true, force: true }));
   const database = join(folder, "sheets.db");
   const first = await serve(0, database);
-  const { sheet, key } = await first.create("a");
-  const ann = open(first.api, sheet, key);
+  const sheet = await first.create("a");
+  const ann = open(first.api, sheet, first.owner);
   await eventually(() => ann.status.kind).toBe("saved");
   await first.server.close();
   ann.type(() => "written offline");
   await eventually(() => ann.status.kind).toBe("offline");
-  const second = await serve(first.server.port, database);
+  await serve(first.server.port, database);
   await eventually(() => ann.status.kind).toBe("saved");
-  expect((await second.current(sheet.id)).source).toBe("written offline");
+  expect((await first.owner.call("GET", `/sheets/${sheet.id}`)).json.sheet.source).toBe("written offline");
 });
 
-test("ending a sheet or its edit link keeps the text on screen", async () => {
-  const { api, create } = await serve();
-  const { sheet, key } = await create("a");
-  const [ann, viewer] = [open(api, sheet, key), open(api, sheet, null)];
-  await eventually(() => viewer.people).toBe(2);
-  const headers = { Authorization: `Bearer ${key}` };
-  const next = (await (await fetch(`${api}sheets/${sheet.id}/key`, { method: "POST", headers })).json()).key;
-  ann.type(() => "too late");
-  await eventually(() => ann.status).toEqual({ kind: "ended", message: "This edit link no longer works." });
-  expect(ann.text.source).toBe("too late");
-  await fetch(`${api}sheets/${sheet.id}`, { method: "DELETE", headers: { Authorization: `Bearer ${next}` } });
-  await eventually(() => viewer.status.kind).toBe("ended");
-  expect(viewer.text.source).toBe("a");
+test("losing access keeps the text on screen", async () => {
+  const { api, create, owner, world } = await serve();
+  const sheet = await create("a");
+  const bob = await world.member("bob@example.org");
+  const { editKey } = (await owner.call("POST", `/sheets/${sheet.id}/links`, { edit: true })).json.access;
+  await bob.call("POST", `/sheets/${sheet.id}/join`, { key: editKey });
+  const [guest, mine] = [open(api, sheet, bob), open(api, sheet, owner)];
+  await eventually(() => mine.people).toBe(2);
+  guest.type(() => "not saved yet");
+  await owner.call("POST", `/sheets/${sheet.id}/links`, { edit: false });
+  await eventually(() => guest.status.kind).toBe("ended");
+  expect(guest.text.source).toBe("not saved yet");
+  await owner.call("DELETE", `/sheets/${sheet.id}`);
+  await eventually(() => mine.status).toEqual({ kind: "ended", message: "This sheet was deleted." });
+  expect(mine.text.source).toBe("a");
+});
+
+test("signing out elsewhere holds the text until you sign in again", async () => {
+  const { api, create, current, owner, world } = await serve();
+  const sheet = await create("a");
+  const tab = world.person();
+  const signIn = () => tab.call("POST", "/auth/sign-in/email", { email: "ann@example.org", password: world.PASSWORD });
+  await signIn();
+  const ann = open(api, sheet, tab);
+  await eventually(() => ann.status.kind).toBe("saved");
+  await tab.call("POST", "/auth/sign-out", {});
+  ann.type(() => "typed while signed out");
+  await eventually(() => ann.status.kind).toBe("refused");
+  expect((await current(sheet.id)).source).toBe("a");
+  await signIn();
+  await eventually(() => ann.status.kind).toBe("saved");
+  expect((await owner.call("GET", `/sheets/${sheet.id}`)).json.sheet.source).toBe("typed while signed out");
 });
 
 test("code over the limit is refused here, and saves again once shorter", async () => {
-  const { api, create, current } = await serve();
-  const { sheet, key } = await create("a");
-  const ann = open(api, sheet, key);
+  const { api, create, current, owner } = await serve();
+  const sheet = await create("a");
+  const ann = open(api, sheet, owner);
   ann.type(() => "é".repeat(60_000));
   await eventually(() => ann.status.kind).toBe("refused");
   ann.type(() => "short");
@@ -142,9 +162,9 @@ test("code over the limit is refused here, and saves again once shorter", async 
 });
 
 test("four people typing at random end up with the same sheet and lose no line", async () => {
-  const { api, create, current } = await serve();
-  const { sheet, key } = await create(lines("start", "middle", "end"));
-  const people = Array.from({ length: 4 }, () => open(api, sheet, key));
+  const { api, create, current, owner } = await serve();
+  const sheet = await create(lines("start", "middle", "end"));
+  const people = Array.from({ length: 4 }, () => open(api, sheet, owner));
   await eventually(() => people[0]!.people).toBe(4);
   const written: string[] = [];
   for (let round = 0; round < 40; round++) {

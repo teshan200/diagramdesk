@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { editLink, replaceEditLink, shareSheet, stopSharing, viewLink, type OpenedSheet } from "./api.ts";
-import type { SavedSheet } from "./storage.ts";
+import { editLink, setLinks, viewLink, type Access, type OpenedSheet } from "./api.ts";
 import { useDismiss } from "./useDismiss.ts";
 
 interface Props {
   shared: OpenedSheet | null;
-  read(): SavedSheet;
-  onShare(opened: OpenedSheet): void;
-  onReplaceKey(key: string): void;
+  signedIn: boolean;
+  onSignIn(): void;
+  /** Saves the sheet to the account, which sharing needs first. */
+  onSave(): Promise<void>;
+  onAccess(access: Access): void;
 }
 
-export function SharePanel({ shared, read, onShare, onReplaceKey }: Props) {
+export function SharePanel({ shared, signedIn, onSignIn, onSave, onAccess }: Props) {
   const [open, setOpen] = useState(false);
-  const [asking, setAsking] = useState<"replace" | "stop" | null>(null);
+  const [asking, setAsking] = useState<"replace" | "off" | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -28,7 +29,7 @@ export function SharePanel({ shared, read, onShare, onReplaceKey }: Props) {
 
   // The button that was just pressed may be gone. Keep the keyboard in the panel.
   useEffect(() => {
-    if (open && !busy && document.activeElement === document.body) panel.current!.focus();
+    if (open && document.activeElement === document.body) panel.current!.focus();
   }, [open, busy, asking, shared]);
 
   async function run(action: () => Promise<unknown>) {
@@ -43,14 +44,89 @@ export function SharePanel({ shared, read, onShare, onReplaceKey }: Props) {
       setBusy(false);
     }
   }
+  const change = (links: { public?: boolean; edit?: boolean }) =>
+    run(async () => onAccess(await setLinks(shared!.sheet.id, links)));
 
-  const share = () =>
-    run(async () => {
-      const made = await shareSheet(read());
-      onShare({ ...made, keyRefused: false });
-    });
-  const replace = (sheet: OpenedSheet["sheet"], key: string) =>
-    run(async () => onReplaceKey(await replaceEditLink(sheet.id, key)));
+  function content() {
+    if (!shared) {
+      return signedIn ? (
+        <>
+          <p>Sharing saves this sheet to your account first. It stays private until you turn on a link.</p>
+          <button type="button" className="solid" autoFocus disabled={busy} onClick={() => run(onSave)}>
+            Save and share
+          </button>
+        </>
+      ) : (
+        <>
+          <p>You need an account to share. The sheet you have open stays in this browser while you sign in.</p>
+          <button type="button" className="solid" autoFocus onClick={onSignIn}>
+            Sign in
+          </button>
+        </>
+      );
+    }
+    const { sheet, access } = shared;
+    const view = <LinkField label="View link" hint="No account needed" url={viewLink(sheet.id)} />;
+    if (access.role !== "owner") {
+      return (
+        <>
+          {access.public ? view : <p>This sheet is shared with invited people only.</p>}
+          <p className="fine">Only its owner can change who it is shared with.</p>
+        </>
+      );
+    }
+    return (
+      <>
+        <label className="share-check">
+          <input
+            type="checkbox"
+            checked={access.public}
+            disabled={busy}
+            onChange={(event) => change({ public: event.target.checked })}
+          />
+          Anyone with the link can view
+        </label>
+        {access.public && view}
+        <hr />
+        {access.editKey ? (
+          <>
+            <LinkField label="Edit link" hint="They need an account" url={editLink(sheet.id, access.editKey)} />
+            {asking ? (
+              <div className="share-ask">
+                <p>
+                  {asking === "replace"
+                    ? "Make a new edit link? Everyone who joined with the old one loses access until you send them the new one."
+                    : "Turn off the edit link? Everyone who joined with it can no longer edit."}
+                </p>
+                <button type="button" className="solid" autoFocus disabled={busy} onClick={() => change({ edit: asking === "replace" })}>
+                  {asking === "replace" ? "Make a new link" : "Turn it off"}
+                </button>
+                <button type="button" className="outline" onClick={() => setAsking(null)}>
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <div className="share-more">
+                <button type="button" onClick={() => setAsking("replace")}>
+                  Replace edit link
+                </button>
+                <button type="button" onClick={() => setAsking("off")}>
+                  Turn off
+                </button>
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            <p>To edit together, send people an edit link. They sign in to use it.</p>
+            <button type="button" className="outline" disabled={busy} onClick={() => change({ edit: true })}>
+              Make an edit link
+            </button>
+          </>
+        )}
+      </>
+    );
+  }
 
   return (
     <div
@@ -75,66 +151,7 @@ export function SharePanel({ shared, read, onShare, onReplaceKey }: Props) {
       </button>
       {open && (
         <div ref={panel} tabIndex={-1} className="share-panel" role="dialog" aria-label="Share" id={id}>
-          {!shared ? (
-            <>
-              <p>
-                This puts a copy of the sheet on this site's server and gives you two links: one to view it, one to edit it
-                together. Until then it stays in this browser.
-              </p>
-              <button type="button" className="solid" autoFocus disabled={busy} onClick={share}>
-                {busy ? "Making the links" : "Make the links"}
-              </button>
-              <p className="fine">A shared sheet is deleted when nobody has opened it for 12 months.</p>
-            </>
-          ) : (
-            <>
-              <LinkField label="View link" hint="Can look, export and copy" url={viewLink(shared.sheet.id)} />
-              {shared.key && (
-                <>
-                  <LinkField
-                    label="Edit link"
-                    hint="Can change or delete the sheet"
-                    url={editLink(shared.sheet.id, shared.key)}
-                  />
-                  <p className="fine">Keep the edit link safe. Without it, nobody can change this sheet.</p>
-                  {asking ? (
-                    <div className="share-ask">
-                      <p>
-                        {asking === "stop"
-                          ? "Delete the shared sheet? Both links stop working for everyone, and this cannot be undone. What is on your screen stays."
-                          : "Make a new edit link? The old one stops working, also for anyone editing right now."}
-                      </p>
-                      <button
-                        type="button"
-                        className="solid"
-                        autoFocus
-                        disabled={busy}
-                        onClick={() =>
-                          asking === "stop"
-                            ? run(() => stopSharing(shared.sheet.id, shared.key!))
-                            : replace(shared.sheet, shared.key!)
-                        }
-                      >
-                        {asking === "stop" ? "Delete it" : "Make a new link"}
-                      </button>
-                      <button type="button" className="outline" onClick={() => setAsking(null)}>
-                        Cancel
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="share-more">
-                      <button type="button" onClick={() => setAsking("replace")}>
-                        Replace edit link
-                      </button>
-                      <button type="button" onClick={() => setAsking("stop")}>
-                        Stop sharing
-                      </button>
-                    </div>
-                  )}
-                </>
-              )}
-            </>
-          )}
+          {content()}
           {problem && (
             <p className="share-problem" role="alert">
               {problem}

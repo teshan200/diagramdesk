@@ -13,7 +13,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "node scripts/dev.ts",
+    "dev": "node --env-file-if-exists=.env scripts/dev.ts",
     "build": "npm run build -w @diagramdesk/web",
     "start": "npm start -w @diagramdesk/server",
     "samples": "node scripts/samples.ts",

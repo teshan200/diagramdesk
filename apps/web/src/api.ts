@@ -1,45 +1,141 @@
+import type { DiagramType } from "@diagramdesk/puml";
 import type { SheetState } from "./shared-sheet.ts";
 import type { SavedSheet } from "./storage.ts";
 
-export const API = `${location.origin}${import.meta.env.BASE_URL}api/`;
-/** The site can also be served as plain files, and then there is nothing to share through. */
-export const canShare = import.meta.env.VITE_SHARING !== "off";
+export const BASE = import.meta.env.BASE_URL;
+export const API = `${location.origin}${BASE}api/`;
+/** The site can also be served as plain files. Accounts and sharing are left out then. */
+export const hasServer = import.meta.env.VITE_SHARING !== "off";
 
+export interface Access {
+  role: "owner" | "editor" | null;
+  public: boolean;
+  editKey: string | null;
+}
 export interface OpenedSheet {
   sheet: SheetState;
-  key: string | null;
-  /** The address had an edit key, but it no longer fits. */
-  keyRefused: boolean;
+  access: Access;
+  /** Why someone who came with an edit link can only view. */
+  note?: string;
+  /** Signing in would let them do more. */
+  canSignIn?: boolean;
+}
+export interface ListedSheet {
+  id: string;
+  name: string;
+  type: DiagramType;
+  changedAt: number;
+  role: "owner" | "editor";
+  public: boolean;
+  hasEditLink: boolean;
+}
+export interface Account {
+  id: string;
+  email: string;
 }
 
-export const viewLink = (id: string) => `${location.origin}${import.meta.env.BASE_URL}s/${id}`;
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string | undefined;
+  constructor(status: number, message: string, code?: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export const viewLink = (id: string) => `${location.origin}${BASE}s/${id}`;
 export const editLink = (id: string, key: string) => `${viewLink(id)}#${key}`;
 
-async function send(path: string, method: string, key: string | null, body?: unknown) {
-  const response = await fetch(API + path, {
-    method,
-    headers: {
-      ...(key && { Authorization: `Bearer ${key}` }),
-      ...(body !== undefined && { "Content-Type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  }).catch(() => {
-    throw new Error("The server did not answer. Check your connection and try again.");
-  });
-  const answer = await response.json().catch(() => null);
-  if (!response.ok || !answer) throw new Error(answer?.error ?? "The server did not answer. Try again in a moment.");
+export async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(API + path, {
+      method,
+      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, "The server did not answer. Check your connection and try again.");
+  }
+  const text = await response.text();
+  let answer: any = null;
+  try {
+    answer = JSON.parse(text);
+  } catch {
+    // Not our server's answer. The status still says enough.
+  }
+  if (!response.ok) {
+    const fallback =
+      response.status === 429 ? "Too many tries. Wait a few minutes." : "The server had a problem. Try again in a moment.";
+    throw new ApiError(response.status, response.status === 429 ? fallback : (answer?.error ?? answer?.message ?? fallback), answer?.code);
+  }
   return answer;
 }
 
-export const shareSheet = (sheet: SavedSheet): Promise<{ sheet: SheetState; key: string }> =>
-  send("sheets", "POST", null, { name: sheet.name, source: sheet.source });
+let account: Promise<Account | null> | undefined;
+/** Who is signed in. Asked once per page. */
+export const whoAmI = () =>
+  (account ??= hasServer
+    ? send<{ user: Account } | null>("GET", "auth/get-session").then(
+        (session) => session?.user ?? null,
+        () => null,
+      )
+    : Promise.resolve(null));
 
+export const saveToAccount = (sheet: SavedSheet) =>
+  send<OpenedSheet>("POST", "sheets", { name: sheet.name, source: sheet.source });
+
+export const setLinks = (id: string, change: { public?: boolean; edit?: boolean }) =>
+  send<{ access: Access }>("POST", `sheets/${id}/links`, change).then(({ access }) => access);
+
+export const listSheets = () => send<{ sheets: ListedSheet[] }>("GET", "sheets").then(({ sheets }) => sheets);
+
+/** Opens a sheet, and joins it first when the address holds an edit key. */
 export async function openSheet(id: string, key: string | null): Promise<OpenedSheet> {
-  const { sheet, canEdit } = await send(`sheets/${id}`, "GET", key);
-  return { sheet, key: canEdit ? key : null, keyRefused: Boolean(key) && !canEdit };
+  let note: string | undefined;
+  if (key) {
+    try {
+      return await send<OpenedSheet>("POST", `sheets/${id}/join`, { key });
+    } catch (error) {
+      if (!(error instanceof ApiError) || ![401, 403].includes(error.status)) throw error;
+      note = error.status === 401 ? "View only. Sign in to edit" : error.message;
+      const opened = await send<OpenedSheet>("GET", `sheets/${id}`).catch((refusal) => {
+        // The edit link is what they came with, so that is what to explain.
+        if (refusal instanceof ApiError && refusal.status === 401) {
+          throw new ApiError(401, "You need an account to edit this sheet.");
+        }
+        throw refusal instanceof ApiError && refusal.status === 403 ? error : refusal;
+      });
+      return { ...opened, note, canSignIn: error.status === 401 };
+    }
+  }
+  return send<OpenedSheet>("GET", `sheets/${id}`);
 }
 
-export const replaceEditLink = async (id: string, key: string): Promise<string> =>
-  (await send(`sheets/${id}/key`, "POST", key)).key;
+const NEXT = "diagramdesk:next";
+const NEXT_LASTS = 60 * 60 * 1000;
 
-export const stopSharing = (id: string, key: string): Promise<unknown> => send(`sheets/${id}`, "DELETE", key);
+/** Goes to the sign-in page, and comes back here afterwards. */
+export function signInAndReturn() {
+  try {
+    // A confirmation link opens in a new tab, so this cannot live in sessionStorage.
+    localStorage.setItem(NEXT, JSON.stringify({ to: location.pathname + location.hash, at: Date.now() }));
+  } catch {
+    // They land on their diagrams instead.
+  }
+  location.assign(`${BASE}account/`);
+}
+
+/** Where to go after signing in, once. Only ever a place on this site. */
+export function takeReturn(): string | null {
+  try {
+    const { to, at } = JSON.parse(localStorage.getItem(NEXT) ?? "{}");
+    localStorage.removeItem(NEXT);
+    if (typeof to !== "string" || Date.now() - at > NEXT_LASTS) return null;
+    const target = new URL(to, location.origin);
+    return target.origin === location.origin && to.startsWith("/") ? target.pathname + target.hash : null;
+  } catch {
+    return null;
+  }
+}

@@ -6,7 +6,7 @@ An open-source editor for [PlantUML](https://plantuml.com) diagrams, where the c
 
 **[Open Diagram Desk](https://teshan200.github.io/diagramdesk/)**
 
-Everything is drawn in your browser. A diagram is sent to a server only if you share it.
+Everything is drawn in your browser. No account is needed. A diagram goes to a server only if you save it to an account.
 
 ## What works today
 
@@ -20,7 +20,10 @@ Everything is drawn in your browser. A diagram is sent to a server only if you s
 - Insert buttons that match the kind of diagram you are drawing.
 - Starters for sequence, class, state, activity, component, use case, entity relation and mind map diagrams.
 - Export to SVG, PNG and `.puml`.
-- Share a sheet with a view link or an edit link. Changes appear live for everyone who has it open, and edits to the same line are shown side by side so nothing is lost. Sharing needs the server, so the GitHub Pages copy leaves it out.
+- Sign in by email or GitHub to save diagrams to your account.
+- Share a saved sheet. Anyone can open a view link, and signed-in people can edit with an edit link. Changes appear live, and edits to the same line are shown side by side so nothing is lost.
+
+Accounts and sharing need the server, so the GitHub Pages copy leaves them out.
 
 PlantUML decides where shapes go, so a shape cannot be dragged to an exact spot.
 Shape links need position data from PlantUML, which it does not provide for activity diagrams and mind maps.
@@ -48,12 +51,12 @@ Then open http://localhost:5173. The editor is at http://localhost:5173/edit/.
 | Folder | Contents |
 |---|---|
 | `apps/web` | The landing page and the editor |
-| `apps/server` | Shared sheets and live updates |
+| `apps/server` | Accounts, saved sheets and live updates |
 | `packages/puml` | Understanding PlantUML code, with no browser or server parts |
 | `packages/render` | Runs the PlantUML engine in a browser worker or a Node worker |
 
 [docs/engine.md](docs/engine.md) explains how the engine is hosted and what its drawings tell us.
-[docs/sharing.md](docs/sharing.md) explains sharing and how to run your own copy.
+[docs/sharing.md](docs/sharing.md) explains accounts, sharing and how to run your own copy.
 
 ## Licence
 

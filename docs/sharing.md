@@ -1,13 +1,31 @@
-# Sharing
+# Accounts and sharing
 
-A shared sheet lives on the server that served the page. The server is one Node.js process with one SQLite file.
+Drawing and exporting need no account and no server. Saving to an account and sharing do. The server is one Node.js process with one SQLite file.
 
-## Links
+## Who can do what
 
-- `/s/<id>` opens a sheet to view.
-- `/s/<id>#<key>` opens the same sheet to edit. Browsers do not send the part after `#` when they load a page. The editor sends the key only in the `Authorization` header of its own requests.
+| | No account | Signed in |
+|---|---|---|
+| Draw, open files, export | Yes | Yes |
+| View a sheet whose view link is on | Yes | Yes |
+| Save sheets and share them | No | Yes |
+| Edit someone else's sheet | No | With its edit link |
 
-Keys are random 128-bit values, and the server stores only their SHA-256 hash. A lost key cannot be recovered. Anyone with the edit link can replace it or delete the sheet.
+New sheets are private. The owner can turn two links on and off:
+
+- `/s/<id>` lets anyone view.
+- `/s/<id>#<key>` lets a signed-in person edit. Browsers do not send the part after `#` when they load a page. After someone joins, their account holds the access and the key leaves the address bar.
+
+Replacing or turning off the edit link removes everyone who joined with it. The database stores edit keys as they are, so that owners can copy the link again. Protect the database file and its backups.
+
+## Signing in
+
+People sign in with an email address and password, or with GitHub. [Better Auth](https://better-auth.com) handles passwords and sessions.
+
+- An email address must be confirmed before it can be used.
+- Known temporary email services are refused. New ones appear all the time, so no list catches every one. Add more with `BLOCKED_EMAIL_DOMAINS`.
+- Changing a forgotten password signs out every device.
+- Deleting an account deletes the sheets it owns.
 
 ## Live updates
 
@@ -20,6 +38,8 @@ The server accepts a change only on top of the newest revision. A browser that i
 
 ## Running it
 
+Copy `.env.example` to `.env` and fill it in. Sign-in by email needs a mail account to send from, and sign-in with GitHub needs an OAuth app. Each one is offered only when it is set up.
+
 ```sh
 npm run build
 npm start
@@ -27,11 +47,16 @@ npm start
 
 | Setting | Default | Meaning |
 |---|---|---|
+| `PUBLIC_URL` | `http://localhost:8080` | The address people type |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | none | Turns on GitHub sign-in |
+| `SMTP_URL`, `MAIL_FROM` | none | Turns on email sign-in |
+| `BLOCKED_EMAIL_DOMAINS` | none | More email domains to refuse |
+| `AUTH_SECRET` | made on first start | Signs sessions. Kept in `auth-secret` beside the database unless you set it |
 | `PORT` | `8080` | Port to listen on |
 | `HOST` | `127.0.0.1` | Set to `0.0.0.0` to accept other computers |
-| `DATABASE` | `data/sheets.db` | Where sheets are kept |
+| `DATABASE` | `data/sheets.db` | Where accounts and sheets are kept |
 | `TRUST_PROXY` | off | Set to `1` only behind a proxy that sets `X-Forwarded-For` |
 
-Put it behind HTTPS before other people use it, because edit links are secrets. Run only one process per database, since live updates are passed on in memory.
+Put it behind HTTPS before other people use it. Run only one process per database, since live updates are passed on in memory. Keep the `auth-secret` file beside the database private, and back it up with the database.
 
-Requests are limited per address. Addresses are kept in memory for counting, and are not written to the database. Sheets that nobody opens for 12 months are deleted.
+`npm run dev` sends no mail. Its messages wait at http://localhost:5173/api/outbox.

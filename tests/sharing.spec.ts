@@ -1,38 +1,29 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { openSheet, person } from "./people.ts";
 
 const code = (page: Page) => page.getByLabel("PlantUML code");
 const linkCell = (page: Page) => page.locator(".cell-link");
 const drawing = (page: Page) => page.locator(".drawing svg");
-const base = "@startuml\nclass Cat\nclass Dog\nCat --> Dog : chases\n@enduml";
 
 const failures: string[] = [];
 test.beforeEach(() => void failures.splice(0));
 test.afterEach(() => expect(failures).toEqual([]));
 
-async function person(browser: Browser, url = "/edit/", ready = true) {
-  const context = await browser.newContext({ baseURL: "http://localhost:4173", viewport: { width: 1200, height: 800 } });
-  const page = await context.newPage();
-  // Anything the content policy blocks shows up as a console error.
-  page.on("console", (message) => {
-    if (/content security policy/i.test(message.text())) failures.push(message.text());
-  });
-  page.on("pageerror", (error) => failures.push(error.message));
-  await page.addInitScript((source) => {
-    if (!localStorage.getItem("diagramdesk:sheet")) {
-      localStorage.setItem("diagramdesk:sheet", JSON.stringify({ name: "Pets", source }));
-    }
-  }, base);
-  await page.goto(url);
-  if (ready) await expect(drawing(page)).toBeVisible({ timeout: 15_000 });
-  return page;
-}
+const guest = async (browser: Browser, url: string, account = true) =>
+  openSheet(await person(browser, failures, { account }), url);
+
+/** An owner whose sheet has both links turned on. */
 async function share(browser: Browser) {
-  const owner = await person(browser);
+  const owner = await openSheet(await person(browser, failures));
   await owner.getByRole("button", { name: "Share" }).click();
-  await owner.getByRole("button", { name: "Make the links" }).click();
+  await owner.getByRole("button", { name: "Save and share" }).click();
+  await expect(linkCell(owner)).toContainText("Saved to your account");
+  await owner.getByLabel("Anyone with the link can view").click();
   const view = await owner.getByLabel("View link", { exact: true }).inputValue();
+  await owner.getByRole("button", { name: "Make an edit link" }).click();
   const edit = await owner.getByLabel("Edit link", { exact: true }).inputValue();
   await owner.keyboard.press("Escape");
+  await expect(owner.getByRole("dialog")).toHaveCount(0);
   return { owner, view, edit };
 }
 async function editLine(page: Page, line: string, text: string) {
@@ -47,9 +38,11 @@ test("sharing gives two links, and both sides see each other's edits", async ({ 
   const { owner, view, edit } = await share(browser);
   expect(view).toMatch(/\/s\/[\w-]{16}$/);
   expect(edit).toBe(`${view}#${edit.split("#")[1]}`);
-  expect(owner.url()).toBe(edit);
-  const [friend, viewer] = await Promise.all([person(browser, edit), person(browser, view)]);
+  expect(owner.url()).toBe(view);
+  const [friend, viewer] = await Promise.all([guest(browser, edit), guest(browser, view, false)]);
   await expect(linkCell(owner)).toContainText("3 here");
+  // Access now belongs to the account, so the secret is gone from the address bar.
+  expect(friend.url()).toBe(view);
 
   await editLine(friend, "class Dog", "class Hamster");
   await expect(code(owner)).toContainText("class Hamster");
@@ -70,7 +63,7 @@ test("sharing gives two links, and both sides see each other's edits", async ({ 
 
 test("undo takes back only your own change", async ({ browser }) => {
   const { owner, edit } = await share(browser);
-  const friend = await person(browser, edit);
+  const friend = await guest(browser, edit);
   await editLine(owner, "class Cat", "class Lion");
   await expect(code(friend)).toContainText("class Lion");
   await editLine(friend, "class Dog", "class Wolf");
@@ -81,9 +74,11 @@ test("undo takes back only your own change", async ({ browser }) => {
   await expect(code(friend)).toContainText("class Wolf");
 });
 
-test("a view link cannot change anything, and can make a copy", async ({ browser }) => {
-  const { view } = await share(browser);
-  const viewer = await person(browser, view);
+test("without an account a public sheet can only be viewed or copied", async ({ browser }) => {
+  const { view, edit } = await share(browser);
+  const viewer = await guest(browser, edit, false);
+  await expect(linkCell(viewer)).toContainText("Sign in to edit");
+  await openSheet(viewer, view);
   await expect(linkCell(viewer)).toContainText("View only");
   await expect(code(viewer)).toHaveAttribute("contenteditable", "false");
   await expect(viewer.locator(".tools button").first()).toBeDisabled();
@@ -98,14 +93,14 @@ test("a view link cannot change anything, and can make a copy", async ({ browser
   await viewer.setViewportSize({ width: 1200, height: 800 });
   await viewer.getByRole("button", { name: "Make a copy" }).click();
   await expect(viewer).toHaveURL(/\/edit\/$/);
-  await expect(linkCell(viewer)).toHaveCount(0);
+  await expect(linkCell(viewer)).toContainText("In this browser only");
   await expect(code(viewer)).toHaveAttribute("contenteditable", "true");
   await expect(code(viewer)).toContainText("Cat --> Dog : chases");
 });
 
 test("two edits to one line are shown side by side", async ({ browser }) => {
   const { owner, edit } = await share(browser);
-  const friend = await person(browser, edit);
+  const friend = await guest(browser, edit);
   // Hold the owner's save back, so both edits start from the same sheet.
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
@@ -115,8 +110,9 @@ test("two edits to one line are shown side by side", async ({ browser }) => {
   });
   await editLine(owner, "chases", "Cat --> Dog : ignores");
   await owner.waitForTimeout(700);
+  const saved = friend.waitForResponse((response) => response.request().method() === "PUT" && response.ok());
   await editLine(friend, "chases", "Cat --> Dog : likes");
-  await expect(linkCell(friend)).toContainText("Saved");
+  await saved;
   release();
   const dialog = owner.getByRole("dialog", { name: /changed the same place/ });
   await expect(dialog.locator("pre")).toHaveText(["Cat --> Dog : ignores", "Cat --> Dog : likes"]);
@@ -133,12 +129,13 @@ test("two edits to one line are shown side by side", async ({ browser }) => {
 
 test("someone else's edit does not interrupt a rename", async ({ browser }) => {
   const { owner, edit } = await share(browser);
-  const friend = await person(browser, edit);
+  const friend = await guest(browser, edit);
   await owner.locator('.drawing .entity[data-qualified-name="Cat"]').dblclick();
   const field = owner.getByLabel("Name", { exact: true });
   await field.fill("Lynx");
+  const saved = friend.waitForResponse((response) => response.request().method() === "PUT" && response.ok());
   await editLine(friend, "@startuml", "@startuml\nclass Bird");
-  await expect(linkCell(friend)).toContainText("Saved");
+  await saved;
   await owner.waitForTimeout(400);
   await expect(field).toHaveValue("Lynx");
   await field.press("Enter");
@@ -148,40 +145,28 @@ test("someone else's edit does not interrupt a rename", async ({ browser }) => {
   }
 });
 
-test("replacing the edit link and stopping both end the old access", async ({ browser }) => {
+test("turning links off ends access at once", async ({ browser }) => {
   const { owner, view, edit } = await share(browser);
-  const friend = await person(browser, edit);
+  const [friend, viewer] = await Promise.all([guest(browser, edit), guest(browser, view, false)]);
   const panel = owner.getByRole("dialog", { name: "Share" });
   await owner.getByRole("button", { name: "Share" }).click();
   await panel.getByRole("button", { name: "Replace edit link" }).click();
   await panel.getByRole("button", { name: "Make a new link" }).click();
   await expect(panel.getByLabel("Edit link", { exact: true })).not.toHaveValue(edit);
-  await editLine(friend, "chases", "Cat --> Dog : too late");
-  await expect(linkCell(friend)).toContainText("This edit link no longer works.");
-  await expect(code(friend)).toContainText("too late");
+  await expect(linkCell(friend)).toContainText("You can no longer edit this sheet.");
+  await expect(code(friend)).toContainText("chases");
   await expect(friend.getByRole("button", { name: "Make a copy" })).toBeVisible();
 
-  const viewer = await person(browser, view);
-  await panel.getByRole("button", { name: "Stop sharing" }).click();
-  await panel.getByRole("button", { name: "Delete it" }).click();
-  await expect(linkCell(viewer)).toContainText("no longer shared");
-  await expect(linkCell(owner)).toContainText("no longer shared");
-  await expect(code(owner)).toContainText("chases");
-  const late = await person(browser, view, false);
-  await expect(late.getByRole("heading", { name: "No sheet here" })).toBeVisible();
-});
-
-test("a shared sheet can be found again under Open", async ({ browser }) => {
-  const { owner, edit } = await share(browser);
-  await owner.goto("/edit/");
-  await owner.getByRole("button", { name: "Open" }).click();
-  await owner.getByRole("menuitem", { name: "Pets Shared" }).click();
-  await expect(owner).toHaveURL(edit);
-  await expect(linkCell(owner)).toContainText("Saved");
+  await panel.getByLabel("Anyone with the link can view").click();
+  await expect(linkCell(viewer)).toContainText("no longer shared with you");
+  await viewer.goto("/");
+  await viewer.goto(view);
+  await expect(viewer.getByRole("heading", { name: "Sign in to open this sheet" })).toBeVisible();
+  await expect(linkCell(owner)).toContainText("Saved for everyone it is shared with");
 });
 
 test("a shared sheet cannot run scripts or load from other sites", async ({ browser }) => {
-  const { owner, edit } = await share(browser);
+  const { owner } = await share(browser);
   const outside: string[] = [];
   owner.on("request", (request) => {
     if (!/^(http:\/\/localhost:4173|blob:|data:)/.test(request.url())) outside.push(request.url());
@@ -208,5 +193,4 @@ test("a shared sheet cannot run scripts or load from other sites", async ({ brow
   );
   expect(links.every(([href, rel]) => !/javascript/i.test(href ?? "") && rel === "noopener noreferrer")).toBe(true);
   failures.splice(0); // Blocked requests are the point of this test.
-  expect(edit).toContain("#");
 });

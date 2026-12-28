@@ -17,6 +17,8 @@ export const MAX_SHARED_BYTES = 100 * 1024;
 export const TOO_LONG = "Too long to share. The limit is 100 KB of code.";
 export const isTooLong = (source: string) => new TextEncoder().encode(source).length > MAX_SHARED_BYTES;
 
+const SIGNED_OUT = "Signed out. Sign in in another tab to save";
+
 const SAVE_DELAY = 500;
 const RETRY_DELAY = 3000;
 /** The server sends something every 25 seconds. Longer silence means a dead line. */
@@ -25,8 +27,9 @@ const SILENCE = 60_000;
 interface Options {
   /** Address of the server's API, ending in "/". */
   api: string;
-  /** Null when this person can only view. */
-  key: string | null;
+  canEdit: boolean;
+  /** Stands in for the browser's fetch in tests. */
+  fetch?: typeof fetch;
   sheet: SheetState;
   read(): SavedSheet;
   write(next: SavedSheet): void;
@@ -42,6 +45,8 @@ interface Options {
 export class SharedSheet {
   readonly #options: Options;
   readonly #url: string;
+  readonly #fetch: typeof fetch;
+  /** The newest server copy that this sheet already includes. */
   #base: SheetState;
   #waiting: SheetState | null = null;
   #clash: { remote: SheetState; name: string; merged: Merged } | null = null;
@@ -56,6 +61,7 @@ export class SharedSheet {
   constructor(options: Options) {
     this.#options = options;
     this.#base = options.sheet;
+    this.#fetch = options.fetch ?? ((input, init) => fetch(input, init));
     this.#url = `${options.api}sheets/${options.sheet.id}`;
     void this.#listen();
   }
@@ -65,11 +71,6 @@ export class SharedSheet {
     this.#refused = null;
     this.#schedule(SAVE_DELAY);
     this.#report();
-  }
-
-  /** The newest server copy that this sheet already includes. */
-  get base(): SheetState {
-    return this.#base;
   }
 
   get isSaved(): boolean {
@@ -114,7 +115,7 @@ export class SharedSheet {
 
   #schedule(delay: number) {
     clearTimeout(this.#timer);
-    if (!this.#ended && this.#options.key) this.#timer = setTimeout(() => void this.#save(), delay);
+    if (!this.#ended && this.#options.canEdit) this.#timer = setTimeout(() => void this.#save(), delay);
   }
 
   #receive(remote: SheetState) {
@@ -157,9 +158,9 @@ export class SharedSheet {
     this.#sending = true;
     let retry: number | null = null;
     try {
-      const response = await fetch(this.#url, {
+      const response = await this.#fetch(this.#url, {
         method: "PUT",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${this.#options.key}` },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: sent.name, source: sent.source, revision: this.#base.revision }),
         signal: this.#stop.signal,
       });
@@ -167,8 +168,12 @@ export class SharedSheet {
       if (response.ok) {
         this.#base = { id: this.#base.id, ...sent, revision: answer.revision };
         this.#connected = true;
+        this.#refused = null;
       } else if (response.status === 409) {
         this.#waiting = answer.sheet;
+      } else if (response.status === 401) {
+        this.#refused = SIGNED_OUT;
+        retry = RETRY_DELAY;
       } else if (response.status === 403 || response.status === 404) {
         return this.#end(answer.error);
       } else if (response.status === 429 || response.status >= 500) {
@@ -184,6 +189,7 @@ export class SharedSheet {
       this.#sending = false;
     }
     this.#takeWaiting();
+    // A save that got through clears any earlier refusal.
     if (retry !== null) this.#schedule(retry);
     else if (!this.#refused && !this.isSaved) this.#schedule(SAVE_DELAY);
   }
@@ -192,8 +198,9 @@ export class SharedSheet {
     while (!this.#ended) {
       try {
         const line = new AbortController();
-        const response = await fetch(`${this.#url}/events`, { signal: AbortSignal.any([this.#stop.signal, line.signal]) });
-        if (response.status === 404) return this.#end((await response.json()).error);
+        const response = await this.#fetch(`${this.#url}/events`, { signal: AbortSignal.any([this.#stop.signal, line.signal]) });
+        if (response.status === 401 && this.#options.canEdit) this.#refused = SIGNED_OUT;
+        else if ([401, 403, 404].includes(response.status)) return this.#end((await response.json()).error);
         if (response.ok && response.body) await this.#follow(response.body, () => line.abort());
       } catch {
         // The line dropped. Try again below.
@@ -222,11 +229,12 @@ export class SharedSheet {
           const data = /^data: (.*)$/m.exec(event)?.[1];
           if (!data) continue;
           const news = JSON.parse(data);
-          if (news.event === "removed") return this.#end("This sheet is no longer shared.");
+          if (news.event === "removed") return this.#end(news.message);
           if (news.event === "people") this.#options.onPeople(news.count);
           if (news.event === "sheet") {
             // The server sends its copy first, so this also catches up after a gap.
             this.#connected = true;
+            if (this.#refused === SIGNED_OUT) this.#refused = null;
             this.#receive(news.sheet);
             if (!this.isSaved) this.#schedule(SAVE_DELAY);
           }

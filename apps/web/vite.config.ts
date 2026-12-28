@@ -16,7 +16,7 @@ const sharedSheets: Plugin = {
 };
 
 export default defineConfig({
-  // Two real pages, so an unknown address is a 404 and not the landing page.
+  // Real pages, so an unknown address is a 404 and not the landing page.
   appType: "mpa",
   base: process.env.BASE_PATH ?? "/",
   plugins: [react(), sharedSheets],
@@ -24,6 +24,6 @@ export default defineConfig({
   build: {
     target: "es2022",
     chunkSizeWarningLimit: 5000,
-    rolldownOptions: { input: [page("index.html"), page("edit/index.html")] },
+    rolldownOptions: { input: [page("index.html"), page("edit/index.html"), page("account/index.html")] },
   },
 });

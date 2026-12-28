@@ -12,6 +12,10 @@ Diagram Desk is MIT licensed. It is built with these projects, which keep their 
 | [DejaVu Sans](https://dejavu-fonts.github.io) | Measuring text on the server | Bitstream Vera |
 | [CodeMirror](https://codemirror.net) | Code editor | MIT |
 | [Hono](https://hono.dev) | Web server | MIT |
+| [Better Auth](https://better-auth.com) | Signing in | MIT |
+| [Nodemailer](https://nodemailer.com) | Sending mail | MIT-0 |
+| [mailchecker](https://github.com/FGRibreau/mailchecker) | Refusing temporary email addresses | MIT |
+| [disposable-email-domains-js](https://www.npmjs.com/package/disposable-email-domains-js) | Refusing temporary email addresses | CC0 1.0 |
 | [React](https://react.dev) | Interface | MIT |
 | [DOMPurify](https://github.com/cure53/DOMPurify) | Cleaning SVG before display | Apache 2.0 or MPL 2.0 |
 | [fontkit](https://github.com/foliojs/fontkit) | Reading font files | MIT |

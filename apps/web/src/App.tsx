@@ -1,6 +1,6 @@
 import { detectType, diffLines, insertLines, insertsFor, starters, typeNames } from "@diagramdesk/puml";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { canShare, editLink, type OpenedSheet } from "./api.ts";
+import { BASE, hasServer, saveToAccount, signInAndReturn, whoAmI, type Account, type OpenedSheet } from "./api.ts";
 import { ClashDialog } from "./ClashDialog.tsx";
 import { CodeEditor, type CodeEditorHandle } from "./CodeEditor.tsx";
 import { savePng, saveSource, saveSvg } from "./export.ts";
@@ -12,7 +12,6 @@ import {
   clearHandoff,
   mayReplaceSaved,
   readHandoff,
-  readShared,
   readSheet,
   saveHandoff,
   saveSheet,
@@ -39,6 +38,7 @@ export function App({ opened }: { opened: OpenedSheet | null }) {
   const { svg, problem, setProblem, stale, upToDate } = useDrawing(source);
   const [activeLine, setActiveLine] = useState<number | null>(null);
   const [hoverLine, setHoverLine] = useState<number | null>(null);
+  const [account, setAccount] = useState<Account | null>(null);
   const [scale, setScale] = useState(1);
   const [codeOpen, setCodeOpen] = useState(false);
   const [codeWidth, setCodeWidth] = useState(420);
@@ -66,7 +66,19 @@ export function App({ opened }: { opened: OpenedSheet | null }) {
       },
     },
   );
-  const { shared, viewOnly, leave } = sharing;
+  const { shared, viewOnly, leave, start } = sharing;
+
+  useEffect(() => void whoAmI().then(setAccount), []);
+
+  /** Puts this sheet in the account. It carries on as the saved one. */
+  const save = useCallback(async () => {
+    start(await saveToAccount({ name: currentName.current, source: editor.current!.text() }));
+  }, [start]);
+  /** Keeps the newest text in this browser, then goes to sign in. */
+  const signIn = useCallback(() => {
+    if (!shared) saveSheet({ name: currentName.current, source: editor.current!.text() });
+    signInAndReturn();
+  }, [shared]);
 
   useEffect(() => {
     if (!changedLines.length) return;
@@ -113,7 +125,6 @@ export function App({ opened }: { opened: OpenedSheet | null }) {
   }
 
   const type = detectType(source);
-  const remembered = canShare ? readShared().filter((item) => item.id !== shared?.sheet.id) : [];
   const pickFile = () => file.current!.click();
 
   return (
@@ -128,24 +139,22 @@ export function App({ opened }: { opened: OpenedSheet | null }) {
         </h1>
         {!viewOnly && (
           <Menu
-          label="New"
-          items={starters.map((starter) => ({
-            label: typeNames[starter.type],
-            detail: starter.name,
-            onSelect: () => replaceSheet(starter.name, starter.source),
-          }))}
-        />)}
-        {viewOnly ? null : remembered.length ? (
+            label="New"
+            items={starters.map((starter) => ({
+              label: typeNames[starter.type],
+              detail: starter.name,
+              onSelect: () => replaceSheet(starter.name, starter.source),
+            }))}
+          />
+        )}
+        {viewOnly ? null : hasServer ? (
           <Menu
             label="Open"
             items={[
               { label: "A file", detail: ".puml", onSelect: pickFile },
-              ...remembered.map((item) => ({
-                id: item.id,
-                label: item.name || "Untitled",
-                detail: "Shared",
-                onSelect: () => location.assign(editLink(item.id, item.key)),
-              })),
+              account
+                ? { label: "My diagrams", detail: account.email, onSelect: () => location.assign(`${BASE}account/`) }
+                : { label: "My diagrams", detail: "Sign in", onSelect: signIn },
             ]}
           />
         ) : (
@@ -185,12 +194,13 @@ export function App({ opened }: { opened: OpenedSheet | null }) {
             },
           ]}
         />
-        {canShare && sharing.status.kind !== "ended" && (
+        {hasServer && sharing.status.kind !== "ended" && (
           <SharePanel
             shared={shared}
-            read={() => ({ name, source: editor.current!.text() })}
-            onShare={sharing.start}
-            onReplaceKey={sharing.replaceKey}
+            signedIn={Boolean(account)}
+            onSignIn={signIn}
+            onSave={save}
+            onAccess={sharing.setAccess}
           />
         )}
         {viewOnly && (
@@ -198,7 +208,20 @@ export function App({ opened }: { opened: OpenedSheet | null }) {
             Make a copy
           </button>
         )}
-        <a className="bar-button bar-end" href={REPOSITORY}>
+        {hasServer && (
+          <a
+            className="bar-button bar-end"
+            href={`${BASE}account/`}
+            onClick={(event) => {
+              if (account) return;
+              event.preventDefault();
+              signIn();
+            }}
+          >
+            {account ? "My diagrams" : "Sign in"}
+          </a>
+        )}
+        <a className={hasServer ? "bar-button bar-extra" : "bar-button bar-end"} href={REPOSITORY}>
           Source code
         </a>
       </header>
@@ -255,7 +278,26 @@ export function App({ opened }: { opened: OpenedSheet | null }) {
             type={typeNames[type]}
             scale={scale}
             problem={problem}
-            link={shared ? { status: sharing.status, people: sharing.people, viewOnly, keyRefused: opened?.keyRefused } : undefined}
+            link={
+              shared
+                ? {
+                    status: sharing.status,
+                    people: sharing.people,
+                    viewOnly,
+                    isPrivate: shared.access.role === "owner" && !shared.access.public && !shared.access.editKey,
+                    note: shared.note,
+                    onSignIn: shared.canSignIn ? signIn : undefined,
+                  }
+                : undefined
+            }
+            onSave={
+              hasServer && !shared
+                ? () =>
+                    account
+                      ? void save().catch((error: Error) => setProblem({ line: null, message: error.message }))
+                      : signIn()
+                : undefined
+            }
             onRename={viewOnly ? undefined : rename}
             onGoToProblem={(line) => {
               setCodeOpen(true);

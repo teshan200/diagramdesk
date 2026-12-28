@@ -1,37 +1,73 @@
 import { serve } from "@hono/node-server";
-import { mkdirSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
-import type { AddressInfo } from "node:net";
-import { dirname } from "node:path";
-import { createApp, type Limits } from "./app.ts";
+import { createServer, type AddressInfo } from "node:net";
+import { dirname, join } from "node:path";
+import { createApp, defaultLimits, type Limits } from "./app.ts";
+import { createAuth, type AuthOptions } from "./auth.ts";
+import type { Mail } from "./mail.ts";
 import { SheetStore } from "./store.ts";
 
-export interface ServerOptions {
-  /** Where sheets are kept, or ":memory:". */
+export interface ServerOptions extends Partial<Pick<AuthOptions, "sendMail" | "github" | "blockedDomains" | "secret">> {
+  /** Where accounts and sheets are kept, or ":memory:". */
   database: string;
   port: number;
   /** Only this computer can connect, unless you set another host. */
   host?: string;
+  /** The address people type. Sign-in links in mail point here. */
+  url?: string;
   site?: string;
   limits?: Partial<Limits>;
   trustProxy?: boolean;
+  /** For development and tests: keeps mail here instead of sending it. */
+  outbox?: Mail[];
 }
 
-export async function startServer({ database, port, host = "127.0.0.1", ...options }: ServerOptions) {
+/** Signs cookies. Made once and kept beside the database, unless one is given. */
+function keepSecret(database: string): string {
+  if (database === ":memory:") return randomBytes(32).toString("base64url");
+  const path = join(dirname(database), "auth-secret");
+  if (!existsSync(path)) writeFileSync(path, randomBytes(32).toString("base64url"), { mode: 0o600 });
+  return readFileSync(path, "utf8").trim();
+}
+
+function freePort(host: string): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const probe = createServer();
+    probe.once("error", reject);
+    probe.listen(0, host, () => {
+      const { port } = probe.address() as AddressInfo;
+      probe.close(() => resolve(port));
+    });
+  });
+}
+
+export async function startServer(options: ServerOptions) {
+  const { database, host = "127.0.0.1", limits, outbox, github, blockedDomains, site, trustProxy } = options;
+  const port = options.port || (await freePort(host));
+  const url = (options.url ?? `http://localhost:${port}`).replace(/\/+$/, "");
   if (database !== ":memory:") mkdirSync(dirname(database), { recursive: true });
   const store = new SheetStore(database);
-  store.removeExpired();
-  const cleaning = setInterval(() => store.removeExpired(), 24 * 60 * 60 * 1000);
-  cleaning.unref();
-  const app = createApp({ store, ...options });
+  const auth = await createAuth({
+    db: store.db,
+    url,
+    secret: options.secret ?? keepSecret(database),
+    sendMail: outbox ? async (mail) => void outbox.push(mail) : options.sendMail,
+    github,
+    blockedDomains,
+    limited: limits?.auth ?? defaultLimits.auth,
+    onUserDeleted: (id) => announceDeleted(store.removeUser(id)),
+  });
+  const { app, announceDeleted } = createApp({ store, auth, url, outbox, site, limits, trustProxy });
   const server = await new Promise<Server>((resolve, reject) => {
     const starting = serve({ fetch: app.fetch, port, hostname: host }, () => resolve(starting)) as Server;
     starting.once("error", reject);
   });
   return {
-    port: (server.address() as AddressInfo).port,
+    port,
+    url,
     async close() {
-      clearInterval(cleaning);
       const closed = new Promise((resolve) => server.close(resolve));
       server.closeAllConnections();
       await closed;
