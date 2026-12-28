@@ -6,6 +6,7 @@ import { CodeEditor, type CodeEditorHandle } from "./CodeEditor.tsx";
 import { savePng, saveSource, saveSvg } from "./export.ts";
 import { History } from "./History.tsx";
 import { Icon } from "./icons.tsx";
+import { ExportLinkDialog, OpenLinkDialog } from "./LinkDialog.tsx";
 import { Menu } from "./Menu.tsx";
 import { SharePanel } from "./SharePanel.tsx";
 import { Sheet, type SheetHandle } from "./Sheet.tsx";
@@ -42,6 +43,7 @@ export function App({ opened }: { opened: OpenedSheet | null }) {
   const [account, setAccount] = useState<Account | null>(null);
   const [scale, setScale] = useState(1);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [linkDialog, setLinkDialog] = useState<"open" | "export" | null>(null);
   const [codeOpen, setCodeOpen] = useState(false);
   const [codeWidth, setCodeWidth] = useState(420);
   const [changedLines, setChangedLines] = useState(NO_LINES);
@@ -149,20 +151,21 @@ export function App({ opened }: { opened: OpenedSheet | null }) {
             }))}
           />
         )}
-        {viewOnly ? null : hasServer ? (
+        {!viewOnly && (
           <Menu
             label="Open"
             items={[
               { label: "A file", detail: ".puml", onSelect: pickFile },
-              account
-                ? { label: "My diagrams", detail: account.email, onSelect: () => location.assign(`${BASE}account/`) }
-                : { label: "My diagrams", detail: "Sign in", onSelect: signIn },
+              { label: "A PlantUML link", detail: "From any site", onSelect: () => setLinkDialog("open") },
+              ...(hasServer
+                ? [
+                    account
+                      ? { label: "My diagrams", detail: account.email, onSelect: () => location.assign(`${BASE}account/`) }
+                      : { label: "My diagrams", detail: "Sign in", onSelect: signIn },
+                  ]
+                : []),
             ]}
           />
-        ) : (
-          <button type="button" className="bar-button" onClick={pickFile}>
-            Open
-          </button>
         )}
         <input
           ref={file}
@@ -186,6 +189,7 @@ export function App({ opened }: { opened: OpenedSheet | null }) {
                 void savePng(name, svg!).catch((error: Error) => setProblem({ line: null, message: error.message })),
             },
             { label: "PUML", detail: "The code", onSelect: () => saveSource(name, source) },
+            { label: "PlantUML link", detail: "Holds the diagram", onSelect: () => setLinkDialog("export") },
             {
               label: "Copy code",
               detail: "To the clipboard",
@@ -316,6 +320,8 @@ export function App({ opened }: { opened: OpenedSheet | null }) {
           />
         </div>
       </main>
+      {linkDialog === "open" && <OpenLinkDialog onOpen={replaceSheet} onClose={() => setLinkDialog(null)} />}
+      {linkDialog === "export" && <ExportLinkDialog source={source} onClose={() => setLinkDialog(null)} />}
       {historyOpen && shared && !viewOnly && (
         <History
           id={shared.sheet.id}

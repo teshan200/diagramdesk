@@ -86,3 +86,42 @@ test("the keyboard can zoom and fit", async ({ page }) => {
   await page.keyboard.press("0");
   await expect(scale).toHaveText(before!);
 });
+
+test("opens a PlantUML link without contacting its site, and explains a bad one", async ({ page }) => {
+  const outside: string[] = [];
+  page.on("request", (request) => {
+    if (/^https?:/.test(request.url()) && new URL(request.url()).host !== new URL(page.url()).host) outside.push(request.url());
+  });
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await page.getByRole("menuitem", { name: "A PlantUML link" }).click();
+  const link = page.getByLabel("Link", { exact: true });
+  await expect(link).toBeFocused();
+  await link.fill("https://example.com/");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("alert").filter({ hasText: "no diagram in this link" })).toBeVisible();
+  await link.fill("https://www.plantuml.com/plantuml/png/SyfFKj2rKt3CoKnELR1Io4ZDoSa70000");
+  await page.keyboard.press("Enter");
+  await expect(drawing(page)).toContainText("hello");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(code(page)).toContainText("Bob -> Alice : hello");
+  await page.waitForTimeout(400);
+  expect(outside).toEqual([]);
+  await code(page).click();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(code(page)).toContainText("Borrow");
+});
+
+test("exports a link that opens as the same diagram", async ({ page }) => {
+  await page.getByRole("button", { name: "Export" }).click();
+  await page.getByRole("menuitem", { name: "PlantUML link" }).click();
+  const link = await page.getByLabel("Page link", { exact: true }).inputValue();
+  expect(link).toMatch(/^https:\/\/www\.plantuml\.com\/plantuml\/uml\/[\w-]+$/);
+  await expect(page.getByLabel("Picture link", { exact: true })).toHaveValue(link.replace("/uml/", "/svg/"));
+  await page.keyboard.press("Escape");
+  await write(page, "@startuml\nCat -> Dog : meow\n@enduml");
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await page.getByRole("menuitem", { name: "A PlantUML link" }).click();
+  await page.getByLabel("Link", { exact: true }).fill(link);
+  await page.getByRole("dialog").getByRole("button", { name: "Open" }).click();
+  await expect(drawing(page)).toContainText("Find a free copy");
+});

@@ -297,7 +297,8 @@ button {
   overflow: hidden;
   clip-path: inset(50%);
 }
-.clash {
+.clash,
+.link-dialog {
   width: min(760px, calc(100vw - 32px));
   max-height: calc(100dvh - 48px);
   padding: 20px 22px;
@@ -305,15 +306,34 @@ button {
   background: var(--panel);
   color: var(--ink);
 }
-.clash::backdrop {
+.link-dialog {
+  width: min(520px, calc(100vw - 32px));
+}
+:is(.clash, .link-dialog)::backdrop {
   background: rgb(20 25 26 / 45%);
 }
-.clash h2 {
+:is(.clash, .link-dialog) h2 {
   margin: 0 0 4px;
   font: 400 22px/1.2 var(--lettering);
 }
-.clash p {
+:is(.clash, .link-dialog) p {
   margin: 0 0 14px;
+}
+.link-dialog form input {
+  width: 100%;
+  margin: 4px 0 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--desk);
+  font: 14px/1.4 var(--mono);
+}
+.link-dialog .link-problem {
+  color: var(--red);
+}
+.link-actions {
+  display: flex;
+  gap: 8px;
 }
 .clash fieldset {
   display: grid;

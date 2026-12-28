@@ -20,7 +20,8 @@ Everything is drawn in your browser. No account is needed. A diagram goes to a s
 - When the code breaks, the last good drawing stays up and the broken line is named.
 - Insert buttons that match the kind of diagram you are drawing.
 - Starters for sequence, class, state, activity, component, use case, entity relation and mind map diagrams.
-- Export to SVG, PNG and `.puml`.
+- Export to SVG, PNG, `.puml` and PlantUML links.
+- Open a PlantUML link from plantuml.com, Kroki or your own server. The diagram is read from the link itself, so no site is contacted.
 - Sign in by email or GitHub to save diagrams to your account.
 - Share a saved sheet. Anyone can open a view link, and signed-in people can edit with an edit link. Changes appear live, and edits to the same line are shown side by side so nothing is lost.
 - Go back to an earlier version of a saved diagram, and see what changed in red.

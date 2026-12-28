@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { editLink, setLinks, viewLink, type Access, type OpenedSheet } from "./api.ts";
+import { LinkField } from "./LinkField.tsx";
 import { useDismiss } from "./useDismiss.ts";
 
 interface Props {
@@ -27,8 +28,8 @@ export function SharePanel({ shared, signedIn, onSignIn, onSave, onAccess }: Pro
   }, []);
   useDismiss(root, open, close);
 
-  // The button that was just pressed may be gone. Keep the keyboard in the panel.
-  useEffect(() => {
+  // The button that was just pressed may be gone. Keep the keyboard in the panel, before a key can be lost.
+  useLayoutEffect(() => {
     if (open && document.activeElement === document.body) panel.current!.focus();
   }, [open, busy, asking, shared]);
 
@@ -159,32 +160,6 @@ export function SharePanel({ shared, signedIn, onSignIn, onSave, onAccess }: Pro
           )}
         </div>
       )}
-    </div>
-  );
-}
-
-function LinkField({ label, hint, url }: { label: string; hint: string; url: string }) {
-  const [copied, setCopied] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
-  const id = useId();
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Without clipboard access, the selected text can still be copied by hand.
-      input.current!.select();
-    }
-  }
-  return (
-    <div className="link-field">
-      <label htmlFor={id}>{label}</label>
-      <span>{hint}</span>
-      <input ref={input} id={id} readOnly value={url} onFocus={(event) => event.target.select()} />
-      <button type="button" className="outline" aria-label={`Copy ${label.toLowerCase()}`} onClick={copy}>
-        {copied ? "Copied" : "Copy"}
-      </button>
     </div>
   );
 }
