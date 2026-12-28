@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { starters } from "../packages/puml/src/index.ts";
+import { check } from "./axe.ts";
 import { signUp } from "./people.ts";
 
 const drawing = (page: Page) => page.locator(".drawing svg");
@@ -111,4 +112,45 @@ test("tells people about accounts, sharing and the connector, and takes them the
   await page.setViewportSize({ width: 375, height: 700 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(errors).toEqual([]);
+});
+
+test("someone's own diagram opens in the editor, from code, a link or a file", async ({ page }) => {
+  const outside: string[] = [];
+  page.on("request", (request) => {
+    if (/^https?:/.test(request.url()) && new URL(request.url()).hostname !== "localhost") outside.push(request.url());
+  });
+  await page.goto("/");
+  const box = page.getByLabel("Your code or link");
+  const open = page.getByRole("button", { name: "Open in the editor" });
+  await expect(open).toBeDisabled();
+
+  await box.fill("sequenceDiagram\n  A->>B: hi");
+  await open.click();
+  await expect(page.getByRole("alert").filter({ hasText: "Mermaid" })).toBeVisible();
+  await check(page, "landing page with a refused diagram");
+
+  await box.fill("Baker -> Oven : Preheat to 220");
+  await open.click();
+  await expect(page).toHaveURL(/\/edit\/$/);
+  await expect(drawing(page)).toContainText("Preheat to 220", { timeout: 15_000 });
+
+  await page.goto("/");
+  let question = "";
+  page.once("dialog", (dialog) => {
+    question = dialog.message();
+    void dialog.accept();
+  });
+  await box.fill("https://www.plantuml.com/plantuml/uml/SyfFKj2rKt3CoKnELR1Io4ZDoSa70000");
+  await open.click();
+  await expect(drawing(page)).toContainText("hello", { timeout: 15_000 });
+  expect(question).toContain('"Pasted diagram"');
+
+  await page.goto("/");
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.locator("#own input[type=file]").setInputFiles({
+    name: "bread.puml", mimeType: "text/plain", buffer: Buffer.from("@startuml\nFlour -> Dough : Mix\n@enduml"),
+  });
+  await expect(drawing(page)).toContainText("Mix", { timeout: 15_000 });
+  await expect(page.getByLabel("Drawing", { exact: true })).toHaveValue("bread");
+  expect(outside).toEqual([]);
 });

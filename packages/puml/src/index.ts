@@ -11,7 +11,7 @@ export {
   addNote, colourOf, coloursFor, deleteArrow, deletePart, isNote, setColour,
   type Colour, type Deleted, type Target,
 } from "./shape.ts";
-export { readLink, writeLinks, type OpenedLink } from "./link.ts";
+export { readLink, readPasted, writeLinks, type OpenedLink } from "./link.ts";
 export {
   clashesIn, diffLines, followLine, joinMerged, merge,
   type Change, type Clash, type Merged,

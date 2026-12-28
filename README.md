@@ -25,7 +25,7 @@ Everything is drawn in your browser. No account is needed. A diagram goes to a s
 - Starters for sequence, class, state, activity, component, use case, entity relation, C4 and mind map diagrams.
 - C4 diagrams draw with the C4-PlantUML library, which is included. Their shapes can be clicked, renamed, connected and deleted like any other. Other PlantUML libraries do not load.
 - Export to SVG, PNG, `.puml` and PlantUML links.
-- Open a PlantUML link from plantuml.com, Kroki or your own server. The diagram is read from the link itself, so no site is contacted.
+- Open a PlantUML link from plantuml.com, Kroki or your own server. The diagram is read from the link itself, so no site is contacted. The landing page also takes pasted code.
 - Sign in by email or GitHub to save diagrams to your account.
 - Share a saved sheet. Anyone can open a view link, and signed-in people can edit with an edit link. Changes appear live, and edits to the same line are shown side by side so nothing is lost.
 - Go back to an earlier version of a saved diagram, and see what changed in red.

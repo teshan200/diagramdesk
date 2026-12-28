@@ -1,6 +1,6 @@
 import { deflateRawSync, deflateSync, inflateRawSync } from "node:zlib";
 import { describe, expect, test } from "vitest";
-import { readLink, starters, writeLinks } from "../src/index.ts";
+import { readLink, readPasted, starters, writeLinks } from "../src/index.ts";
 
 const hello = "@startuml\nBob -> Alice : hello\n@enduml\n";
 const source = async (link: string) => {
@@ -8,6 +8,36 @@ const source = async (link: string) => {
   return "refused" in result ? result.refused : result.source;
 };
 const kroki = (text: string) => deflateSync(text, { level: 9 }).toString("base64url");
+
+describe("reading what someone pasted", () => {
+  const read = async (text: string) => {
+    const result = await readPasted(text);
+    return "refused" in result ? result.refused : result.source;
+  };
+  test.each([
+    ["code", hello],
+    ["code without its first and last line", "Bob -> Alice : hello"],
+    ["Windows line ends", hello.replaceAll("\n", "\r\n")],
+    ["a link", "https://www.plantuml.com/plantuml/uml/SyfFKj2rKt3CoKnELR1Io4ZDoSa70000"],
+    ["a picture in Markdown", "![hello there](https://www.plantuml.com/plantuml/svg/SyfFKj2rKt3CoKnELR1Io4ZDoSa70000)"],
+    ["a document", `# Greeting\n\n\`\`\`plantuml\n${hello}\`\`\`\n\nThat is all.`],
+    ["a code block without the first and last line", "```plantuml\nBob -> Alice : hello\n```"],
+  ])("reads %s", async (_, text) => expect(await read(text)).toBe(hello));
+  test("keeps an address that is part of the code", async () => {
+    expect(await read("Bob -> Alice : see https://example.com/some-long-page")).toContain("see https://example.com");
+  });
+  test("keeps every starter as it is", async () => {
+    for (const starter of starters) expect(await read(starter.source)).toBe(`${starter.source.trim()}\n`);
+  });
+  test("keeps code that has no last line yet", async () => expect(await read("@startuml\nA -> B\nB -> C")).toBe("@startuml\nA -> B\nB -> C\n"));
+  test.each([
+    ["  \n", "nothing here"],
+    [hello + hello, "2 diagrams"],
+    ["sequenceDiagram\n  A->>B: hi", "Mermaid"],
+    ["https://example.com/", "no diagram in this link"],
+    ["A -> B\n".repeat(20_000), "100 KB"],
+  ])("explains why it cannot open %#", async (text, reason) => expect(await read(text)).toContain(reason));
+});
 
 describe("reading links", () => {
   test("reads the examples in PlantUML's own documentation", async () => {

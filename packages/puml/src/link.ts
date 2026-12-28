@@ -135,8 +135,34 @@ export async function readLink(pasted: string): Promise<OpenedLink> {
   }
   const body = text.replace(/\r\n?/g, "\n").trim();
   const source = /^\s*@start/m.test(body) ? `${body}\n` : `@startuml\n${body}\n@enduml\n`;
-  const title = /^\s*title[ \t]+(\S.*)$/im.exec(source)?.[1]?.replace(/^"(.*)"$/, "$1").trim();
-  return { name: (title || "Linked diagram").slice(0, 80), source };
+  return { name: titleOf(source) || "Linked diagram", source };
+}
+
+const titleOf = (source: string) =>
+  /^\s*title[ \t]+(\S.*)$/im.exec(source)?.[1]?.replace(/^"(.*)"$/, "$1").trim().slice(0, 80);
+
+const MERMAID = /^(?:sequenceDiagram|classDiagram|stateDiagram|erDiagram|flowchart\s|graph\s+(?:TB|TD|BT|RL|LR)\b)/;
+
+/** Gets the diagram out of whatever someone pasted: a link, code, or a document with one diagram in it. */
+export async function readPasted(pasted: string): Promise<OpenedLink> {
+  const text = pasted.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").trim();
+  if (!text) return { refused: "There is nothing here to open." };
+  if (new TextEncoder().encode(text).length > MAX_BYTES) {
+    return { refused: "This is larger than 100 KB, which is too large to draw." };
+  }
+  const blocks = text.match(/^[ \t]*@start[\s\S]*?(?:^[ \t]*@end.*$|(?![\s\S]))/gm);
+  if (blocks && blocks.length > 1) {
+    return { refused: `This holds ${blocks.length} diagrams. Paste one at a time.` };
+  }
+  let source = blocks?.[0];
+  if (!source) {
+    const isLink = !text.includes("\n") && !/-+>|<-+/.test(text) && (/\/\//.test(text) || !/\s/.test(text));
+    if (isLink) return readLink(text);
+    const body = (/^[ \t]*```.*\n([\s\S]*?)^[ \t]*```/m.exec(text)?.[1] ?? text).trim();
+    if (MERMAID.test(body)) return { refused: "This is Mermaid code. Diagram Desk draws PlantUML only." };
+    source = `@startuml\n${body}\n@enduml`;
+  }
+  return { name: titleOf(source) || "Pasted diagram", source: `${source.trim()}\n` };
 }
 
 /** Makes links that hold this diagram: a page to edit it, and a picture. */

@@ -6,6 +6,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { hasServer, whoAmI } from "./api.ts";
 import { Bench } from "./Bench.tsx";
+import { OwnDiagram } from "./OwnDiagram.tsx";
 
 if (hasServer) {
   void whoAmI().then((account) => {
@@ -16,5 +17,10 @@ if (hasServer) {
 createRoot(document.getElementById("bench")!).render(
   <StrictMode>
     <Bench />
+  </StrictMode>,
+);
+createRoot(document.getElementById("own")!).render(
+  <StrictMode>
+    <OwnDiagram />
   </StrictMode>,
 );
