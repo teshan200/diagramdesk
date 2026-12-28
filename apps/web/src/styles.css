@@ -453,6 +453,32 @@ button {
   background: var(--panel);
   color: var(--ink);
 }
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul {
+  min-width: 250px;
+  max-width: min(420px, calc(100vw - 24px));
+  max-height: 260px;
+  font: 14px/1.4 var(--mono);
+}
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 5px 10px;
+}
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li + li {
+  border-top: 1px solid var(--rule-soft);
+}
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] {
+  background: var(--guide-wash);
+  color: var(--ink);
+}
+.cm-editor .cm-completionDetail {
+  margin: 0;
+  overflow: hidden;
+  color: var(--ink-soft);
+  font: 14px/1.4 var(--text);
+  text-overflow: ellipsis;
+}
 .cm-editor .cm-diagnostic {
   border-left: 4px solid var(--red);
   font-family: var(--text);

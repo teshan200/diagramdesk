@@ -1,0 +1,55 @@
+import { afterAll, describe, expect, test } from "vitest";
+import { findProblem, starters, suggest, type Suggestion } from "../../puml/src/index.ts";
+import { ServerRenderer } from "../src/server.ts";
+
+const renderer = new ServerRenderer();
+afterAll(() => renderer.close());
+
+/** Puts each suggestion in the code and fills its gap, the way someone would. */
+async function draws(source: string, typed: string, fill: (option: Suggestion) => string) {
+  const lines = source.trimEnd().split("\n");
+  const at = lines.length - 1;
+  const { from, options } = suggest(lines.toSpliced(at, 0, typed).join("\n"), at, typed.length, true)!;
+  const broken: string[] = [];
+  for (const option of options) {
+    const insert = option.insert ?? option.text;
+    const cursor = option.cursor ?? insert.length;
+    const text = typed.slice(0, from) + insert.slice(0, cursor) + fill(option) + insert.slice(cursor);
+    const problem = findProblem(await renderer.render(lines.toSpliced(at, 0, text).join("\n")));
+    if (problem) broken.push(`${text}\n${problem.message}`);
+  }
+  expect(broken).toEqual([]);
+  return options.length;
+}
+
+describe.each(starters.filter(({ type }) => type !== "mindmap").map((starter) => [starter.type, starter.source] as const))("%s", (type, source) => {
+  const first = suggest(source, source.trimEnd().split("\n").length - 1, 0, true);
+  test("every word at the start of a line gives code that draws", async () => {
+    const name = /^(?:actor|participant|class|entity|\[)[ ]?"?([\w ]+)/m.exec(source)?.[1] ?? "Empty";
+    const fills: Record<string, string> = {
+      skinparam: "shadowing true", activate: name, destroy: name, note: type === "sequence" ? `over ${name} : hi` : "as N9\nhi\nend note",
+    };
+    const shown = new Set(["left to right direction", "autonumber", "start", "stop", "end"]);
+    const count = await draws(source, "", (option) => {
+      if (shown.has(option.text) || option.text.startsWith("hide")) return "";
+      if (option.text === "deactivate") return `${name}\n`;
+      // A name on its own is the start of an arrow.
+      if (!option.detail || !option.insert) return type === "state" ? " --> Zebra" : ` ${type === "er" ? "||--||" : "-->"} ${option.text === "[*]" ? "Zebra" : option.text}`;
+      return fills[option.text] ?? "Zebra";
+    });
+    expect(count).toBeGreaterThan(3);
+  });
+  test("settings and themes draw", async () => {
+    await draws(source, "skinparam ", (option) => (option.insert?.endsWith("#") ? "LightBlue" : ""));
+    if (type === "sequence") await draws(source, "!theme ", () => "");
+  });
+  test("offers something when asked on the last line", () => expect(first === null || first.options.length > 0).toBe(true));
+});
+
+test("every colour draws", async () => {
+  await draws("@startuml\nclass Cat\n@enduml", "class Fox #", () => "");
+});
+test("every place for a note draws", async () => {
+  await draws("@startuml\nAnn -> Bob\n@enduml", "note ", (option) => (option.cursor ? "hi" : "Bob : hi"));
+  await draws("@startuml\nclass Cat\nclass Dog\nCat --> Dog\n@enduml", "note ", (option) => (option.cursor ? "hi" : "Cat : hi"));
+});

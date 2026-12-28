@@ -1,3 +1,4 @@
+import { acceptCompletion, autocompletion } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentWithTab, isolateHistory, redo, undo } from "@codemirror/commands";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { lintGutter, setDiagnostics } from "@codemirror/lint";
@@ -16,6 +17,7 @@ import { diffLines, type Problem } from "@diagramdesk/puml";
 import { tags } from "@lezer/highlight";
 import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
 import { plantuml } from "./plantuml-language.ts";
+import { suggestions } from "./suggestions.ts";
 
 /** Line numbers in this interface count from 0. */
 export interface CodeEditorHandle {
@@ -153,7 +155,8 @@ export function CodeEditor(props: Props) {
           locked.of(lock(false)),
           plantuml,
           syntaxHighlighting(highlight),
-          keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
+          autocompletion({ override: [suggestions], icons: false }),
+          keymap.of([{ key: "Tab", run: acceptCompletion }, ...defaultKeymap, ...historyKeymap, indentWithTab]),
           EditorView.contentAttributes.of({ "aria-label": "PlantUML code" }),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) handlers.current.onChange(update.state.doc.toString());

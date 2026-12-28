@@ -125,3 +125,49 @@ test("exports a link that opens as the same diagram", async ({ page }) => {
   await page.getByRole("dialog").getByRole("button", { name: "Open" }).click();
   await expect(drawing(page)).toContainText("Find a free copy");
 });
+
+test("suggests names, arrows and words, and gets out of the way", async ({ page }) => {
+  const list = page.getByRole("listbox");
+  const text = () => page.evaluate(() => JSON.parse(localStorage.getItem("diagramdesk:sheet")!).source as string);
+  await write(page, "@startuml\nactor Ann\nparticipant \"Front desk\" as Desk\n");
+  await page.keyboard.type("An");
+  await expect(list.getByRole("option")).toHaveText(["Ann"]);
+  // The list ignores keys for a moment, so that nobody picks by accident.
+  await page.waitForTimeout(100);
+  await page.keyboard.press("Tab");
+  await page.keyboard.type(" ");
+  await expect(list.getByRole("option").first()).toContainText("Message");
+  await page.waitForTimeout(100);
+  await page.keyboard.press("Enter");
+  await expect(list.getByRole("option")).toHaveText(["Ann", /^Desk\s*Front desk$/]);
+  await page.keyboard.type("fro");
+  await expect(list.getByRole("option")).toHaveCount(1);
+  await page.waitForTimeout(100);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type(" : Ann");
+  await expect(list).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("al");
+  await expect(list.getByRole("option")).toHaveText([/^alt/]);
+  await page.waitForTimeout(100);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("late");
+  await expect.poll(text).toBe('@startuml\nactor Ann\nparticipant "Front desk" as Desk\nAnn -> Desk : Ann\nalt late\nend');
+  await page.keyboard.press("ControlOrMeta+z");
+  await page.keyboard.press("Control+Space");
+  await expect(list).toHaveCount(0);
+});
+
+test("Enter after a finished name starts a new line", async ({ page }) => {
+  await write(page, "@startuml\nactor Ann\nactor Bob\n");
+  await page.keyboard.type("Ann -> Bob", { delay: 60 });
+  await page.waitForTimeout(300);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Bob -> Ann", { delay: 60 });
+  await page.waitForTimeout(300);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("diagramdesk:sheet")!).source))
+    .toBe("@startuml\nactor Ann\nactor Bob\nAnn -> Bob\nBob -> Ann\n");
+});

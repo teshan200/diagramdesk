@@ -18,6 +18,7 @@ Everything is drawn in your browser. No account is needed. A diagram goes to a s
 - In sequence diagrams, drag messages up and down and participants left and right.
 - With the sheet focused, Enter opens the tools for the current line, F2 renames and Delete removes. No mouse needed.
 - When the code breaks, the last good drawing stays up and the broken line is named.
+- Suggestions as you type: words that fit the kind of diagram, your own shape names, arrows, colours and themes. `Ctrl+Space` opens them any time.
 - Insert buttons that match the kind of diagram you are drawing.
 - Starters for sequence, class, state, activity, component, use case, entity relation and mind map diagrams.
 - Export to SVG, PNG, `.puml` and PlantUML links.

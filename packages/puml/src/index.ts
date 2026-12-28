@@ -14,4 +14,5 @@ export {
   clashesIn, diffLines, followLine, joinMerged, merge,
   type Change, type Clash, type Merged,
 } from "./merge.ts";
+export { suggest, type Suggestion, type Suggestions } from "./suggest.ts";
 export { starters } from "./starters.ts";

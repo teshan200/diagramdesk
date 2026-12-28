@@ -219,7 +219,7 @@ function blockEnd(lines: string[], start: number): number {
 }
 
 /** The two ends of an arrow. Counts in quotes, such as "2", sit between them. */
-function endsOf(line: string, type: DiagramType) {
+export function endsOf(line: string, type: DiagramType) {
   const { names } = scanLine(line, type);
   return names.length > 1 ? [names[0]!, names.at(-1)!] : names;
 }
