@@ -1,6 +1,7 @@
+import { isAzureCall } from "./azure.ts";
 import type { Name } from "./scan.ts";
 
-/** C4 diagrams are written as calls: `Person(user, "Reader")` or `Rel(user, app, "Uses")`. */
+/** C4 diagrams are written as calls: `Person(user, "Reader")` or `Rel(user, app, "Uses")`. Azure icons are too. */
 
 export interface Call {
   word: string;
@@ -12,7 +13,7 @@ const part = /^(?:(?:Person|(?:System|Container|Component)(?:Db|Queue)?)(?:_Ext)
 const arrow = /^(?:Bi)?Rel(?:Index)?(?:_Back)?(?:_(?:Neighbor|[DULR]|Down|Up|Left|Right))?$/;
 
 const kindOf = (word: string): Call["kind"] =>
-  part.test(word) ? "part" : arrow.test(word) ? "arrow" : word.startsWith("Lay_") ? "layout" : "other";
+  part.test(word) || isAzureCall(word) ? "part" : arrow.test(word) ? "arrow" : word.startsWith("Lay_") ? "layout" : "other";
 
 export function readCall(line: string): Call | null {
   const start = /^\s*([A-Z]\w*)\(/.exec(line);

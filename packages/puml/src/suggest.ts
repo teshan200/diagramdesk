@@ -1,3 +1,4 @@
+import { azureServices, fullName, missingIncludes } from "./azure.ts";
 import { c4Level, type C4Level } from "./c4.ts";
 import { detectType, type DiagramType } from "./detect.ts";
 import { arrowsFor } from "./edit.ts";
@@ -14,6 +15,8 @@ export interface Suggestion {
   insert?: string;
   /** Where the cursor lands in `insert`. At its end when left out. */
   cursor?: number;
+  /** `!include` lines that have to come with it. */
+  needs?: string[];
 }
 export interface Suggestions {
   /** Column where the word being typed starts. */
@@ -107,6 +110,7 @@ const starts: Record<DiagramType, Suggestion[]> = {
   ],
   er: [body("entity", "Table"), word("note", "Note"), direction],
   c4: [],
+  azure: [body("rectangle", "Border around parts"), ...boxes, word("note", "Note"), direction],
   mindmap: [],
   other: [],
 };
@@ -136,6 +140,15 @@ function c4Words(level: C4Level): Suggestion[] {
   ];
 }
 const c4Files = ["Context", "Container", "Component", "Deployment", "Dynamic", "Sequence"].map((name) => ({ text: `!include <C4/C4_${name}>`, detail: "C4 diagram" }));
+/** Azure icons whose name, or a word in it, starts with what is typed. */
+function azureWords(source: string, typed: string): Suggestion[] {
+  const byWord = typed.length > 2 ? matching(azureServices, typed, ({ label }) => [label]) : [];
+  const found = [...matching(azureServices, typed, ({ name }) => [name]), ...byWord];
+  return [...new Set(found)].map((service) => ({
+    ...call(service.name, `${service.label}, ${service.folder}`, `, "${service.label}", "${fullName(service)}"`),
+    needs: missingIncludes(source, service),
+  }));
+}
 /** An empty sheet could become anything, so offer the words that decide its kind. */
 const anything: Suggestion[] = [
   ...starts.sequence.slice(0, 2),
@@ -246,7 +259,7 @@ export function suggest(source: string, line: number, column: number, asked = fa
 
   const code = codeLines(lines.with(line, ""));
   if (!code[line] || /^\s*['*+]/.test(typed)) return null;
-  if (/^\s*!\w*$/.test(typed)) return choose(/(!\w*)$/, [word("!theme", "Ready-made look"), ...c4Files]);
+  if (/^\s*!\w*$/.test(typed)) return choose(/(!\w*)$/, [word("!theme", "Ready-made look"), ...c4Files, { text: "!include <azure/AzureCommon>", detail: "Azure icons" }]);
   if (/^\s*!theme\s+[\w-]*$/.test(typed)) return choose(/([\w-]*)$/, themes.map((name) => ({ text: name })));
   if (kind && kind !== "uml") return null;
 
@@ -341,6 +354,7 @@ export function suggest(source: string, line: number, column: number, asked = fa
     if (type === "activity" || type === "c4") return answer(start, fitting);
     const named = names(start);
     if (named === null && !asked && parts.some((part) => part.raw === word)) return null;
-    return answer(start, [...(named?.options ?? []), ...fitting]);
+    const icons = type === "azure" && word ? azureWords(others.join("\n"), word) : [];
+    return answer(start, [...(named?.options ?? []), ...fitting, ...icons]);
   }
 }

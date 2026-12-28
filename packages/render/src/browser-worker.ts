@@ -1,5 +1,5 @@
 /** Runs inside a Web Worker. Text is measured with the visitor's own fonts. */
-import { linkC4, useShippedC4 } from "@diagramdesk/puml";
+import { linkLibraries, useShippedLibraries } from "@diagramdesk/puml";
 import { offerLibraries, type Library } from "./library.ts";
 import { MiniDocument, MiniSerializer, type MeasureText } from "./mini-dom.ts";
 
@@ -26,7 +26,11 @@ scope.window = globalThis;
 scope.document = new MiniDocument(measure);
 scope.XMLSerializer = MiniSerializer;
 
-offerLibraries(scope, async () => ((await import("../vendor/c4/library.json" as string)) as { default: Library }).default);
+// Each file is only fetched when a sheet asks for it.
+offerLibraries(scope, {
+  c4: async () => ((await import("../vendor/c4/library.json" as string)) as { default: Library }).default,
+  azure: async () => ((await import("../vendor/azure/library.json" as string)) as { default: Library }).default,
+});
 
 await import("@plantuml/core/themes.js" as string);
 const { renderToString } = (await import("@plantuml/core" as string)) as {
@@ -41,8 +45,8 @@ const { renderToString } = (await import("@plantuml/core" as string)) as {
 addEventListener("message", (event: MessageEvent<{ id: number; source: string; dark: boolean }>) => {
   const { id, source, dark } = event.data;
   renderToString(
-    useShippedC4(source).split(/\r\n|\r|\n/),
-    (svg) => postMessage({ id, svg: linkC4(svg, source) }),
+    useShippedLibraries(source).split(/\r\n|\r|\n/),
+    (svg) => postMessage({ id, svg: linkLibraries(svg, source) }),
     (error) => postMessage({ id, error: String(error) }),
     { dark },
   );

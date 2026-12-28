@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { argument, arrowText, readCall } from "../src/c4.ts";
 import {
   arrowLabel, colourOf, connectParts, deleteArrow, deletePart, detectType, insertLines, insertsFor, partName, renamePart, setArrowLabel,
-  setColour, suggest, useShippedC4,
+  setColour, suggest, useShippedLibraries,
 } from "../src/index.ts";
 
 const sheet = (body: string, file = "Container") => `@startuml\n!include <C4/C4_${file}>\n${body}\n@enduml`;
@@ -24,8 +24,8 @@ test("knows a C4 sheet by what it includes", () => {
   expect(detectType("@startuml\n!include <C4/C4>\n@enduml")).toBe("c4");
   const web = "@startuml\n!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Context.puml\nPerson(a, \"A\")\n@enduml";
   expect(detectType(web)).toBe("c4");
-  expect(useShippedC4(web)).toBe('@startuml\n!include <C4/C4_Context>\nPerson(a, "A")\n@enduml');
-  expect(useShippedC4("!include https://example.com/C4_Context.puml")).toContain("example.com");
+  expect(useShippedLibraries(web)).toBe('@startuml\n!include <C4/C4_Context>\nPerson(a, "A")\n@enduml');
+  expect(useShippedLibraries("!include https://example.com/C4_Context.puml")).toContain("example.com");
   expect(detectType("@startuml\nclass C4_Context\n@enduml")).toBe("class");
 });
 

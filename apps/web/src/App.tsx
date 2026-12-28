@@ -1,4 +1,4 @@
-import { detectType, diffLines, insertLines, insertsFor, starters, typeInText, typeNames } from "@diagramdesk/puml";
+import { addPart, azureInsert, azureServices, detectType, diffLines, fullName, insertLines, insertsFor, starters, typeInText, typeNames, type Insert } from "@diagramdesk/puml";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { BASE, hasServer, saveToAccount, signInAndReturn, whoAmI, type Account, type OpenedSheet } from "./api.ts";
 import { ClashDialog } from "./ClashDialog.tsx";
@@ -47,8 +47,9 @@ export function App({ opened }: { opened: OpenedSheet | null }) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [linkDialog, setLinkDialog] = useState<"open" | "export" | null>(null);
   // Counts openings. Closing takes a moment, and must not close a menu opened since.
-  const [commandMenu, setCommandMenu] = useState({ opening: 0, open: false });
-  const findAction = useCallback(() => setCommandMenu(({ opening }) => ({ opening: opening + 1, open: true })), []);
+  const [commandMenu, setCommandMenu] = useState({ opening: 0, open: false, start: "" });
+  const openMenu = useCallback((start: string) => setCommandMenu(({ opening }) => ({ opening: opening + 1, open: true, start })), []);
+  const findAction = useCallback(() => openMenu(""), [openMenu]);
   const [codeOpen, setCodeOpen] = useState(false);
   const [codeWidth, setCodeWidth] = useState(420);
   const [changedLines, setChangedLines] = useState(NO_LINES);
@@ -141,8 +142,14 @@ export function App({ opened }: { opened: OpenedSheet | null }) {
     if (chosen) replaceSheet(chosen.name.replace(/\.[^.]+$/, ""), await chosen.text());
   }
 
-  function insert(lines: string[]) {
-    const { after, text } = insertLines(source, editor.current!.cursorLine(), lines);
+  function insert(item: Insert) {
+    const at = editor.current!.cursorLine();
+    if (item.needs?.length) {
+      const added = addPart(source, at, item);
+      editor.current!.applyEdit(added.source, added.line);
+      return editor.current!.focus();
+    }
+    const { after, text } = insertLines(source, at, item.lines);
     editor.current!.insertAfter(after, text);
   }
 
@@ -193,7 +200,16 @@ export function App({ opened }: { opened: OpenedSheet | null }) {
       Boolean(problem?.line) && { label: "Go to the problem", detail: `Line ${problem!.line}`, also: "error mistake", run: () => goToProblem(problem!.line! - 1) },
       ...(viewOnly
         ? []
-        : insertsFor(type, source).map((item): Command => ({ label: `Insert ${item.label.toLowerCase()}`, also: "add", run: () => insert(item.lines) }))),
+        : insertsFor(type, source).map((item): Command => ({ label: `Insert ${item.label.toLowerCase()}`, also: "add", run: () => insert(item) }))),
+      ...(viewOnly || !["azure", "component", "other"].includes(type)
+        ? []
+        : azureServices.map((service): Command => ({
+            label: `Insert ${fullName(service)}`,
+            detail: service.folder,
+            also: "add icon",
+            onlyFound: true,
+            run: () => insert(azureInsert(service, source)),
+          }))),
       ...from("Export", "save download picture image", exportItems),
       { label: copyCode.label, detail: copyCode.detail, run: copyCode.onSelect },
       canSave && { label: "Save to my account", detail: account ? undefined : "Sign in first", also: "keep store", run: saveOrSignIn },
@@ -315,11 +331,17 @@ export function App({ opened }: { opened: OpenedSheet | null }) {
         <Divider width={codeWidth} onResize={setCodeWidth} />
         <nav className="tools" aria-label="Insert">
           {insertsFor(type, source).map((item) => (
-            <button key={item.label} type="button" disabled={viewOnly} onClick={() => insert(item.lines)}>
+            <button key={item.label} type="button" disabled={viewOnly} onClick={() => insert(item)}>
               <Icon name={item.icon} />
               <span>{item.label}</span>
             </button>
           ))}
+          {type === "azure" && (
+            <button type="button" disabled={viewOnly} onClick={() => openMenu("Azure ")}>
+              <Icon name="cloud" />
+              <span>All icons</span>
+            </button>
+          )}
         </nav>
         <div className="sheet">
           <Sheet
@@ -377,6 +399,7 @@ export function App({ opened }: { opened: OpenedSheet | null }) {
         <CommandMenu
           key={commandMenu.opening}
           commands={commands()}
+          start={commandMenu.start}
           onClose={() => setCommandMenu((now) => (now.opening === commandMenu.opening ? { ...now, open: false } : now))}
         />
       )}

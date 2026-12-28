@@ -1,8 +1,8 @@
-export { useShippedC4 } from "./c4.ts";
-export { linkC4 } from "./c4-lines.ts";
+export { azureServices, fullName, type AzureService } from "./azure.ts";
+export { linkLibraries, useShippedLibraries } from "./library-lines.ts";
 export { detectType, typeInText, typeNames, type DiagramType } from "./detect.ts";
 export { findProblem, type Problem } from "./problem.ts";
-export { insertsFor, insertLines, type Insert, type InsertIcon } from "./inserts.ts";
+export { addPart, azureInsert, includeAfter, insertsFor, insertLines, type Insert, type InsertIcon } from "./inserts.ts";
 export {
   arrowLabel, arrowsFor, connectParts, moveMessage, orderParticipants, partName, renamePart, setArrowLabel,
   type ArrowKind, type EditResult,

@@ -2,19 +2,23 @@
 export interface Library {
   info: object;
   files: Record<string, string[]>;
+  json?: object;
 }
 
-/** C4 is the one library that is shipped. The rest are refused, like any other script. */
-export function offerLibraries(scope: Record<string, unknown>, readC4: () => Promise<Library>) {
-  const add = (table: string, value: unknown) => {
-    scope[table] = { ...(scope[table] as object | undefined), c4: value };
-  };
+/** The libraries that are shipped. The rest are refused, like any other script. */
+export type Shipped = "c4" | "azure";
+
+export function offerLibraries(scope: Record<string, unknown>, read: Record<Shipped, () => Promise<Library>>) {
   scope.PLANTUML_STDLIB_LOADER = (bundle: string, ok: () => void, fail: (message: string) => void) => {
-    if (bundle !== "c4.min.js") return false;
-    readC4().then(
-      ({ info, files }) => {
+    const name = bundle.replace(/\.min\.js$/, "");
+    if (!Object.hasOwn(read, name)) return false;
+    const add = (table: string, value: unknown) => {
+      scope[table] = { ...(scope[table] as object | undefined), [name]: value };
+    };
+    read[name as Shipped]().then(
+      ({ info, files, json = {} }) => {
         add("PLANTUML_STDLIB", files);
-        add("PLANTUML_STDLIB_JSON", {});
+        add("PLANTUML_STDLIB_JSON", json);
         add("PLANTUML_STDLIB_INFO", info);
         ok();
       },

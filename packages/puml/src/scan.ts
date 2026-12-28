@@ -1,5 +1,5 @@
 import { argument, arrowEnds, readCall } from "./c4.ts";
-import type { DiagramType } from "./detect.ts";
+import { hasCalls, type DiagramType } from "./detect.ts";
 
 /** A name as written in one line of code. `text` leaves out quotes and brackets. */
 export interface Name {
@@ -18,7 +18,7 @@ export interface ScannedLine {
   arrowAt: number | null;
 }
 
-const keyword =
+export const keyword =
   /^\s*(?:(?:abstract\s+class|static\s+class|abstract|class|interface|enum|annotation|object|entity|state|participant|actor|boundary|control|database|collections|queue|component|usecase|node|cloud|artifact|folder|frame|package|rectangle|storage|card|file|agent|person|stack|hexagon|circle)\/?\s+)/i;
 
 // Lines whose words are free text, or settings rather than parts.
@@ -28,10 +28,10 @@ const notParts =
 const arrow =
   /^[-.=~]+(?:\[[^\]]*\])?(?:(?:left|right|up|down|le|ri|do|[lrud])(?=[-.=~]))?[-.=~]*(?:[<>|*o}{\\/x^+#]+(?=[\s"[(:]|$)|[<>|]+)?/;
 
-const bracketed: DiagramType[] = ["usecase", "component", "c4", "other"];
+const bracketed: DiagramType[] = ["usecase", "component", "c4", "azure", "other"];
 
 export function scanLine(line: string, type: DiagramType): ScannedLine {
-  const call = type === "c4" ? readCall(line) : null;
+  const call = hasCalls(type) ? readCall(line) : null;
   if (call) {
     const isArrow = call.kind === "arrow" || call.kind === "layout";
     const alias = call.kind === "part" ? argument(call, "alias", 0) : null;
@@ -113,7 +113,7 @@ const isWrapped = (name: Name) => name.raw !== name.text;
 /** Reads lines such as `participant "Front desk" as Desk`, `[Logger]` or `class A {`. */
 export function readDeclaration(line: string, type: DiagramType): Declaration | null {
   const scanned = scanLine(line, type);
-  const call = type === "c4" ? readCall(line) : null;
+  const call = hasCalls(type) ? readCall(line) : null;
   if (call) {
     const id = call.kind === "part" && scanned.names[0];
     return id ? { id, label: argument(call, "label", 1) } : null;

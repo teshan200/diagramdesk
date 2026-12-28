@@ -34,7 +34,7 @@ describe("tools", () => {
 
   test("the guide's examples all draw", async () => {
     const { client } = await connected();
-    for (const type of ["sequence", "class", "state", "activity", "component", "usecase", "er", "mindmap"]) {
+    for (const type of ["sequence", "class", "state", "activity", "component", "usecase", "er", "c4", "azure", "mindmap"]) {
       const { text } = await use(client, "get_syntax_guide", { type });
       const code = /@start\w+\n[\s\S]*?@end\w+/.exec(text)![0];
       expect((await use(client, "check_diagram", { code })).failed, type).toBe(false);

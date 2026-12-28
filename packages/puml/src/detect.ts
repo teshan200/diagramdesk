@@ -1,3 +1,5 @@
+import { includesAzure, isAzureCall } from "./azure.ts";
+
 export const typeNames = {
   sequence: "Sequence",
   class: "Class",
@@ -7,14 +9,18 @@ export const typeNames = {
   usecase: "Use case",
   er: "Entity relation",
   c4: "C4",
+  azure: "Azure",
   mindmap: "Mind map",
   other: "Other",
 } as const;
 
 export type DiagramType = keyof typeof typeNames;
 
-/** The name of a type inside a sentence. C4 is a name of its own. */
-export const typeInText = (type: DiagramType) => (type === "c4" ? typeNames.c4 : typeNames[type].toLowerCase());
+/** These get their shapes from a library, by calls such as `System(shop, "Shop")`. */
+export const hasCalls = (type: DiagramType) => type === "c4" || type === "azure";
+
+/** The name of a type inside a sentence. C4 and Azure are names of their own. */
+export const typeInText = (type: DiagramType) => (hasCalls(type) ? typeNames[type] : typeNames[type].toLowerCase());
 
 const arrow = String.raw`[-.=]+(?:\[[^\]]*\])?(?:left|right|up|down|[lrud])?[-.=]*`;
 
@@ -42,8 +48,11 @@ export function detectType(source: string): DiagramType {
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((line) => line && !/^['@!]/.test(line));
+  // The icons can also decorate another kind of diagram, which then stays what it is.
+  const azure = includesAzure(source);
+  if (azure && lines.some((line) => isAzureCall(/^(\w+)\(/.exec(line)?.[1] ?? ""))) return "azure";
   for (const [type, pattern] of rules) {
     if (lines.some((line) => pattern.test(line))) return type;
   }
-  return "other";
+  return azure ? "azure" : "other";
 }

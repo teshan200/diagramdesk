@@ -22,8 +22,9 @@ Everything is drawn in your browser. No account is needed. A diagram goes to a s
 - When the code breaks, the last good drawing stays up and the broken line is named.
 - Suggestions as you type: words that fit the kind of diagram, your own shape names, arrows, colours and themes. `Ctrl+Space` opens them any time.
 - Insert buttons that match the kind of diagram you are drawing.
-- Starters for sequence, class, state, activity, component, use case, entity relation, C4 and mind map diagrams.
-- C4 diagrams draw with the C4-PlantUML library, which is included. Their shapes can be clicked, renamed, connected and deleted like any other. Other PlantUML libraries do not load.
+- Starters for sequence, class, state, activity, component, use case, entity relation, C4, Azure and mind map diagrams.
+- C4 diagrams draw with the C4-PlantUML library, which is included. Their shapes can be clicked, renamed, connected and deleted like any other. AWS and other PlantUML libraries do not load yet.
+- 264 Azure icons, from Azure-PlantUML. Find one with `Ctrl+K` or by typing its name. The `!include` line it needs is added for you.
 - Export to SVG, PNG, `.puml` and PlantUML links.
 - Open a PlantUML link from plantuml.com, Kroki or your own server. The diagram is read from the link itself, so no site is contacted. The landing page also takes pasted code.
 - Sign in by email or GitHub to save diagrams to your account.

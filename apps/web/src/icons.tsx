@@ -18,6 +18,7 @@ const paths: Record<InsertIcon, string> = {
   decision: "M10 3l7 7-7 7-7-7z",
   component: "M5.5 3.5h12v13h-12zM2.5 6h5v3h-5zM2.5 11h5v3h-5z",
   database: "M3.5 5.5c0-3.3 13-3.3 13 0v9c0 3.3-13 3.3-13 0zM3.5 5.5c0 3.3 13 3.3 13 0",
+  cloud: "M6 15.500a3.500 3.500 0 0 1-.4-7 4.500 4.500 0 0 1 8.700-.6 3.800 3.800 0 0 1-.3 7.600z",
   usecase: "M10 5c-5 0-8 2-8 5s3 5 8 5 8-2 8-5-3-5-8-5z",
   entity: "M3.5 3.5h13v13h-13zM3.5 7.5h13M7.5 7.5v9",
   relation: "M2.5 10h15M4.5 7v6M6.5 7v6M12.5 10l5-4M12.5 10l5 4",

@@ -1,4 +1,4 @@
-import { detectType, diffLines, findProblem, insertsFor, starters, typeNames } from "@diagramdesk/puml";
+import { azureServices, detectType, diffLines, findProblem, insertsFor, starters, typeNames } from "@diagramdesk/puml";
 import { MAX_SOURCE_BYTES, RenderError, ServerRenderer } from "@diagramdesk/render/server";
 import { registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
@@ -25,6 +25,10 @@ const MAX_DRAWING = 120_000;
 const MAX_NAME = 80;
 
 const guideTypes = starters.map((starter) => starter.type) as [string, ...string[]];
+/** Every icon by folder, because its !include line needs both. */
+const azureNames = [...Map.groupBy(azureServices, ({ folder }) => folder)]
+  .map(([folder, services]) => `${folder}: ${services.map(({ name }) => name).join(" ")}`)
+  .join("\n");
 const notes: Record<string, string> = {
   sequence: "Use -> for calls and --> for replies. Give long names a short alias: participant \"Front desk\" as Desk.",
   class: "<|-- inherits, *-- owns, o-- has, --> uses. Put counts in quotes: A \"1\" --> \"many\" B.",
@@ -34,6 +38,7 @@ const notes: Record<string, string> = {
   usecase: "Round brackets make a use case.",
   er: "|| is exactly one, |o is none or one, }o is none or many, }| is one or many.",
   c4: "Start with !include <C4/C4_Context>, <C4/C4_Container>, <C4/C4_Component>, <C4/C4_Deployment> or <C4/C4_Dynamic>. Each part needs a short id and a name. Rel(from, to, label, technology) draws an arrow.",
+  azure: `Start with !include <azure/AzureCommon>, then one !include <azure/Folder/Name> for each icon you use. Each part is Name(id, "Label", "Technology"). Ordinary arrows such as --> join them. Folders and names:\n${azureNames}\n`,
   mindmap: "The number of stars sets the depth. Use @startmindmap and @endmindmap.",
 };
 
@@ -153,10 +158,10 @@ export function createConnector({ store, url, view, callsPerMinute, onSaved, app
       },
       limited(({ type }) => {
         const starter = starters.find((item) => item.type === type)!;
-        const parts = insertsFor(starter.type, starter.source).map(({ label, lines }) => `${label}:\n${lines.join("\n")}`);
+        const parts = insertsFor(starter.type, starter.source).map(({ label, lines, needs = [] }) => `${label}:\n${[...needs, ...lines].join("\n")}`);
         return say(
           `${typeNames[starter.type]} diagram. ${notes[type]}`,
-          "PlantUML decides where shapes go, so positions cannot be set. Only the C4 library can be included, no other files or addresses.",
+          "PlantUML decides where shapes go, so positions cannot be set. Only the C4 and Azure libraries can be included, no other files or addresses.",
           `\nExample:\n${starter.source}`,
           `Parts:\n${parts.join("\n\n")}`,
         );

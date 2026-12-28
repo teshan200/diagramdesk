@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "vitest";
-import { findProblem, insertLines, insertsFor, starters } from "../../puml/src/index.ts";
+import { addPart, findProblem, insertLines, insertsFor, starters } from "../../puml/src/index.ts";
 import { MAX_SOURCE_BYTES, ServerRenderer } from "../src/server.ts";
 
 const renderer = new ServerRenderer();
@@ -21,7 +21,8 @@ describe("starters", () => {
       const { after, text } = insertLines(starter.source, lines.length, insert.lines);
       if (type === "activity" && lines[after] === "stop") lines[after] = "";
       lines.splice(after + 1, 0, text);
-      const svg = await renderer.render(lines.join("\n"));
+      const whole = insert.needs?.length ? addPart(starter.source, lines.length, insert).source : lines.join("\n");
+      const svg = await renderer.render(whole);
       expect(findProblem(svg), insert.label).toBeNull();
     }
   });

@@ -8,10 +8,10 @@ export const isShortcut = (event: globalThis.KeyboardEvent) =>
   event.key.toLowerCase() === "k" && !event.shiftKey && !event.altKey && (isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey);
 
 /** Every action of the editor in one list, found by typing. */
-export function CommandMenu({ commands, onClose }: { commands: Command[]; onClose(): void }) {
+export function CommandMenu({ commands, start = "", onClose }: { commands: Command[]; start?: string; onClose(): void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const list = useRef<HTMLUListElement>(null);
-  const [typed, setTyped] = useState("");
+  const [typed, setTyped] = useState(start);
   const [at, setAt] = useState(0);
   const id = useId();
   const found = findCommands(commands, typed);

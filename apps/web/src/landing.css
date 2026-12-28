@@ -223,16 +223,17 @@
   max-width: 100%;
   height: auto;
 }
-.contact a:nth-child(1) { grid-column: span 495; }
-.contact a:nth-child(2) { grid-column: span 353; }
-.contact a:nth-child(3) { grid-column: span 594; }
-.contact a:nth-child(4) { grid-column: span 558; }
-.contact a:nth-child(5) { grid-column: span 363; }
-.contact a:nth-child(6) { grid-column: span 521; }
-.contact a:nth-child(7) { grid-column: span 457; }
-.contact a:nth-child(8) { grid-column: span 473; }
-.contact a:nth-child(9) { grid-column: span 512; }
-.contact a:not(:nth-child(3n + 1)) { border-left-width: 1px; }
+.contact a:nth-child(1) { grid-column: span 481; }
+.contact a:nth-child(2) { grid-column: span 576; }
+.contact a:nth-child(3) { grid-column: span 385; }
+.contact a:nth-child(4) { grid-column: span 353; }
+.contact a:nth-child(5) { grid-column: span 421; }
+.contact a:nth-child(6) { grid-column: span 394; }
+.contact a:nth-child(7) { grid-column: span 274; }
+.contact a:nth-child(8) { grid-column: span 458; }
+.contact a:nth-child(9) { grid-column: span 473; }
+.contact a:nth-child(10) { grid-column: span 511; }
+.contact a:not(:nth-child(1), :nth-child(4), :nth-child(8)) { border-left-width: 1px; }
 .contact a:nth-child(n + 4) { border-top-width: 1px; }
 
 /* Someone's own diagram, on its way to the editor */
@@ -377,14 +378,14 @@
     grid-column: span 1;
     border-width: 1px 0 0;
   }
+  /* The first two are wide and take a row each. */
   .contact a:nth-child(-n + 2) {
-    border-top-width: 0;
-  }
-  /* The third is wide and takes a row of its own. */
-  .contact a:nth-child(3) {
     grid-column: 1 / -1;
   }
-  .contact a:is(:nth-child(2), :nth-child(5), :nth-child(7), :nth-child(9)) {
+  .contact a:nth-child(1) {
+    border-top-width: 0;
+  }
+  .contact a:nth-child(even):nth-child(n + 4) {
     border-left-width: 1px;
   }
   .imprint {

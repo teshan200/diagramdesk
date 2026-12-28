@@ -168,6 +168,7 @@ const arrows: Record<DiagramType, ArrowKind[]> = {
     { label: "One way", code: "Rel" },
     { label: "Both ways", code: "BiRel" },
   ],
+  azure: [plainArrow, dottedArrow],
   activity: [],
   mindmap: [],
   other: [plainArrow],

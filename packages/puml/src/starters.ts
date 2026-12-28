@@ -160,6 +160,30 @@ Rel(planner, parts, "Orders tubes", "Email")
 `,
   },
   {
+    type: "azure",
+    name: "Parking permits",
+    source: `@startuml
+!include <azure/AzureCommon>
+!include <azure/Compute/AzureFunction>
+!include <azure/Databases/AzureCosmosDb>
+!include <azure/Integration/AzureServiceBus>
+!include <azure/Web/AzureWebApp>
+
+actor Driver
+AzureWebApp(site, "Permit site", "React")
+AzureServiceBus(requests, "Requests", "Queue")
+AzureFunction(check, "Check the plate", "Node")
+AzureCosmosDb(permits, "Permits", "JSON")
+
+Driver --> site : asks for a permit
+site -right-> requests : adds a request
+requests --> check : starts
+check -left-> permits : saves
+site --> permits : shows
+@enduml
+`,
+  },
+  {
     type: "mindmap",
     name: "Garden plan",
     source: sheet("mindmap", `

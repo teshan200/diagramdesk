@@ -29,8 +29,8 @@ Mistakes arrive as an ordinary SVG with the text `[From textarea (line N) ]`, co
 
 ## Libraries
 
-C4-PlantUML is the only library that is shipped (`packages/render/vendor/c4`). The engine asks for it through `PLANTUML_STDLIB_LOADER` the first time a diagram includes it. Its GitHub address is read as the shipped copy. All other libraries, files and addresses are refused.
+C4-PlantUML and Azure-PlantUML are shipped (`packages/render/vendor`). The engine asks for one through `PLANTUML_STDLIB_LOADER` the first time a diagram includes it. Their GitHub addresses are read as the shipped copies. All other libraries, files and addresses are refused.
 
-Shapes made by a library carry line numbers of the library's files. `linkC4` in `packages/puml/src/c4-lines.ts` swaps these for lines of the sheet, by the name of a part and by the two ends of an arrow. Where that is not certain, as in a loop or a condition, the number is taken away and the shape cannot be clicked.
+Shapes made by a library carry line numbers of the library's files. `linkLibraries` in `packages/puml/src/library-lines.ts` swaps these for lines of the sheet, by the name of a part and by the two ends of an arrow. Where that is not certain, as in a loop or a condition, the number is taken away and the shape cannot be clicked.
 
 Icons arrive as pixels. `mini-dom.ts` packs them as PNG, because a worker has no canvas that does so at once.

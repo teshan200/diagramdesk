@@ -6,6 +6,7 @@ Diagram Desk is MIT licensed. It is built with these projects, which keep their 
 |---|---|---|
 | [PlantUML](https://plantuml.com) (`@plantuml/core`), © Arnaud Roques | Drawing the diagrams | MIT |
 | [C4-PlantUML](https://github.com/plantuml-stdlib/C4-PlantUML), © Ricardo Niepel, kirchsth and contributors | Shapes for C4 diagrams | MIT ([copy](packages/render/vendor/c4/LICENSE)) |
+| [Azure-PlantUML](https://github.com/plantuml-stdlib/Azure-PlantUML), © Ricardo Niepel and contributors | Azure icons | MIT ([copy](packages/render/vendor/azure/LICENSE)) |
 | [Routed Gothic](https://github.com/dse/routed-gothic), © 2017 Darren Embry | Headings and title block | SIL OFL 1.1 ([copy](apps/web/public/fonts/routed-gothic-LICENSE.md)) |
 | [Atkinson Hyperlegible Next](https://www.brailleinstitute.org/freefont/) | Interface text | SIL OFL 1.1 |
 | [Commit Mono](https://commitmono.com) | Code | SIL OFL 1.1 |
@@ -27,4 +28,4 @@ Diagram Desk is MIT licensed. It is built with these projects, which keep their 
 
 Routed Gothic is a reserved font name, so its files are shipped exactly as published.
 
-Diagram Desk is an independent project. It is not affiliated with or endorsed by PlantUML.
+Diagram Desk is an independent project. It is not affiliated with or endorsed by PlantUML or Microsoft. Azure and its product names and icons belong to Microsoft.

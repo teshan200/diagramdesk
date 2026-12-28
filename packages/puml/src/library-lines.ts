@@ -1,19 +1,24 @@
+import { useShippedAzure } from "./azure.ts";
 import { useShippedC4 } from "./c4.ts";
-import { detectType } from "./detect.ts";
+import { detectType, hasCalls } from "./detect.ts";
 import { codeLines, readDeclaration, scanLine } from "./scan.ts";
 import { endsOf, isNote } from "./shape.ts";
 
 const attribute = (tag: string, name: string) => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1] ?? null;
 const pairOf = (names: string[]) => names.toSorted().join("\n");
 
+/** Turns the web addresses of the shipped libraries into the shipped copies, line for line. */
+export const useShippedLibraries = (source: string) => useShippedAzure(useShippedC4(source));
+
 /**
- * Shapes in a C4 drawing say which line of the library drew them. This makes
+ * Shapes that a library draws say which line of that library it was. This makes
  * them say which line of the sheet asked for it, and takes the number away
  * where that cannot be told, so that no shape ever points to the wrong line.
  */
-export function linkC4(svg: string, source: string): string {
-  if (detectType(source) !== "c4") return svg;
-  const lines = useShippedC4(source).split(/\r\n|\r|\n/);
+export function linkLibraries(svg: string, source: string): string {
+  const type = detectType(source);
+  if (!hasCalls(type)) return svg;
+  const lines = useShippedLibraries(source).split(/\r\n|\r|\n/);
   const code = codeLines(lines);
   const declared = new Map<string, number>();
   const mentioned = new Map<string, number>();
@@ -21,12 +26,12 @@ export function linkC4(svg: string, source: string): string {
   const first = (map: Map<string, number>, name: string, line: number) => void (map.has(name) || map.set(name, line));
   for (const [i, line] of lines.entries()) {
     if (!code[i]) continue;
-    const made = readDeclaration(line, "c4");
+    const made = readDeclaration(line, type);
     if (made) first(declared, made.id.text, i);
-    const scanned = scanLine(line, "c4");
+    const scanned = scanLine(line, type);
     for (const name of scanned.names) first(mentioned, name.text, i);
     if (!scanned.hasArrow) continue;
-    const pair = pairOf(endsOf(line, "c4").map((name) => name.text));
+    const pair = pairOf(endsOf(line, type).map((name) => name.text));
     arrows.set(pair, [...(arrows.get(pair) ?? []), i]);
   }
 

@@ -27,6 +27,7 @@ export interface CodeEditorHandle {
   replaceAll(text: string): void;
   /** Puts new code in place, touching only the lines that differ, as one undo step. */
   applyEdit(source: string, line: number): void;
+  focus(): void;
   /** Takes in other people's changes. Undo leaves these alone. */
   applyRemote(source: string): void;
   text(): string;
@@ -221,6 +222,7 @@ export function CodeEditor(props: Props) {
           selection: { anchor: 0 },
         });
       },
+      focus: () => view.current!.focus(),
       applyEdit(source, line) {
         const editor = view.current!;
         const changes = changedLines(editor.state.doc, source);

@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import vm from "node:vm";
 import { parentPort } from "node:worker_threads";
 import * as fontkit from "fontkit";
-import { linkC4, useShippedC4 } from "@diagramdesk/puml";
+import { linkLibraries, useShippedLibraries } from "@diagramdesk/puml";
 import { offerLibraries, type Library } from "./library.ts";
 import { MiniDocument, MiniSerializer, type MeasureText } from "./mini-dom.ts";
 
@@ -49,7 +49,8 @@ scope.fetch = refuse;
 scope.XMLHttpRequest = undefined;
 scope.WebSocket = undefined;
 
-offerLibraries(scope, async () => JSON.parse(readFileSync(new URL("../vendor/c4/library.json", import.meta.url), "utf8")) as Library);
+const readLibrary = async (name: string) => JSON.parse(readFileSync(new URL(`../vendor/${name}/library.json`, import.meta.url), "utf8")) as Library;
+offerLibraries(scope, { c4: () => readLibrary("c4"), azure: () => readLibrary("azure") });
 
 await import("@plantuml/core/themes.js" as string);
 const { renderToString } = (await import("@plantuml/core" as string)) as {
@@ -63,8 +64,8 @@ const { renderToString } = (await import("@plantuml/core" as string)) as {
 
 parentPort!.on("message", ({ id, source, dark }: { id: number; source: string; dark: boolean }) => {
   renderToString(
-    useShippedC4(source).split(/\r\n|\r|\n/),
-    (svg) => parentPort!.postMessage({ id, svg: linkC4(svg, source) }),
+    useShippedLibraries(source).split(/\r\n|\r|\n/),
+    (svg) => parentPort!.postMessage({ id, svg: linkLibraries(svg, source) }),
     (error) => parentPort!.postMessage({ id, error: String(error) }),
     { dark },
   );

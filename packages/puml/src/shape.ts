@@ -1,5 +1,5 @@
 import { readCall } from "./c4.ts";
-import type { DiagramType } from "./detect.ts";
+import { hasCalls, type DiagramType } from "./detect.ts";
 import {
   cleanText, endOf, findDeclaration, findId, isDisplayText, messageLength, reference, refuse, type EditResult,
 } from "./edit.ts";
@@ -65,8 +65,8 @@ export function colourOf(source: string, type: DiagramType, target: Target): str
   if (id === null || isNamedNote(lines, id)) return undefined;
   const declared = findDeclaration(lines, type, id);
   if (!declared) return type === "other" ? undefined : null;
-  // In C4 the colour says what kind of part it is.
-  if (type === "c4" && readCall(lines[declared.line]!)) return undefined;
+  // In C4 the colour says what kind of part it is, and Azure icons have their own.
+  if (hasCalls(type) && readCall(lines[declared.line]!)) return undefined;
   return fillOn(lines[declared.line]!)?.text ?? null;
 }
 
@@ -86,6 +86,7 @@ function declare(type: DiagramType, raw: string): string | null {
       return wrapped ? raw : `actor ${raw}`;
     case "component":
     case "c4":
+    case "azure":
       // This is what the engine draws for a bare name between two arrows.
       return wrapped ? raw : `interface ${raw}`;
     default:
@@ -129,7 +130,9 @@ export function setColour(source: string, type: DiagramType, target: Target, col
   const id = findId(lines, type, target.name);
   if (id === null || isNamedNote(lines, id)) return refuse(MADE_ELSEWHERE);
   const declared = findDeclaration(lines, type, id);
-  if (declared && type === "c4" && readCall(lines[declared.line]!)) return refuse("C4 colours show the kind of part. Change that in the code.");
+  if (declared && hasCalls(type) && readCall(lines[declared.line]!)) {
+    return refuse(type === "c4" ? "C4 colours show the kind of part. Change that in the code." : "Azure icons have colours of their own.");
+  }
   if (declared) {
     const changed = setFill(lines[declared.line]!, colour);
     if (changed === null) return refuse("The code gives this a style of its own. Change it there.");
