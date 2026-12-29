@@ -24,6 +24,8 @@ People sign in with an email address and password, or with GitHub. [Better Auth]
 
 - An email address must be confirmed before it can be used.
 - Known temporary email services are refused. New ones appear all the time, so no list catches every one. Add more with `BLOCKED_EMAIL_DOMAINS`.
+- Answers, and the time they take, are the same whether or not an address has an account.
+- After 10 wrong passwords for one account, whichever addresses they come from, further tries from unknown browsers are refused for up to 15 minutes. Browsers that have been in the account before are counted by themselves, so strangers cannot lock the owner out. Choosing a new password by mail also works at any time.
 - Changing a forgotten password signs out every device and disconnects every app.
 - Deleting an account deletes the sheets it owns and disconnects its apps.
 
@@ -55,7 +57,7 @@ The server keeps earlier versions of every saved sheet. Anyone who can edit a sh
 
 ## Running it
 
-Copy `.env.example` to `.env` and fill it in. Sign-in by email needs a mail account to send from, and sign-in with GitHub needs an OAuth app. Each one is offered only when it is set up.
+Copy `.env.example` to `.env` and fill it in. Sign-in by email needs a mail account to send from, and sign-in with GitHub needs an OAuth app. Each one is offered only when it is set up. The server checks its settings when it starts, and says what to change if one is wrong.
 
 ```sh
 npm run build
@@ -64,11 +66,11 @@ npm start
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `PUBLIC_URL` | `http://localhost:8080` | The address people type |
+| `PUBLIC_URL` | `http://localhost:8080` | The address people type. It must start with `https://`, except on your own computer |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | none | Turns on GitHub sign-in |
 | `SMTP_URL`, `MAIL_FROM` | none | Turns on email sign-in |
 | `BLOCKED_EMAIL_DOMAINS` | none | More email domains to refuse |
-| `AUTH_SECRET` | made on first start | Signs sessions. Kept in `auth-secret` beside the database unless you set it |
+| `AUTH_SECRET` | made on first start | Signs sessions. Kept in `auth-secret` beside the database unless you set it. At least 32 characters |
 | `PORT` | `8080` | Port to listen on |
 | `HOST` | `127.0.0.1` | Set to `0.0.0.0` to accept other computers |
 | `DATABASE` | `data/sheets.db` | Where accounts and sheets are kept |
@@ -77,9 +79,11 @@ npm start
 | `MESSAGES_TO` | none | Where the contact form sends messages. Never shown. The form needs `SMTP_URL` too, and is left out without them |
 | `BACKUP_DIR` | `backups` beside the database | Where backups go. Relative paths start at the project folder |
 | `BACKUP_DAYS` | `14` | How long backups are kept. `0` turns them off |
-| `TRUST_PROXY` | off | Set to `1` only behind a proxy that sets `X-Forwarded-For` |
+| `TRUST_PROXY` | `0` | How many proxies visitors pass before they reach the server, such as `1` for Caddy, or `2` for Cloudflare and then Caddy |
 
-Put it behind HTTPS before other people use it. Run only one process per database, since live updates are passed on in memory. Keep the `auth-secret` file beside the database private, and back it up with the database.
+Put it behind a proxy with HTTPS before other people use it, and make sure nobody can reach the server or an inner proxy directly. Limits count visitors by the address the proxies report in `X-Forwarded-For`, so with a wrong `TRUST_PROXY` all visitors share one limit, or can get around it. The server warns when the number does not seem to fit.
+
+Run only one process per database, since live updates are passed on in memory. Keep the `auth-secret` file beside the database private, and back it up with the database.
 
 ## Backups
 

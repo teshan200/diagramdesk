@@ -29,3 +29,88 @@ export const listFrom = (text = "") =>
     .split(/[\s,]+/)
     .map((item) => item.toLowerCase())
     .filter(Boolean);
+
+const isThisComputer = (host: string) => /^(?:localhost|.+\.localhost|127(?:\.\d+){3}|\[?::1\]?)$/i.test(host);
+const isAddress = (text: string) => /^(?:[^<>]*<[^\s@<>]+@[^\s@<>]+>|[^\s@<>]+@[^\s@<>]+)$/.test(text.trim());
+const MOST_PROXIES = 5;
+const SHORTEST_SECRET = 32;
+
+/** Reads all settings of a real server, and names everything that is wrong at once. */
+export function readSettings(env: NodeJS.ProcessEnv) {
+  const problems: string[] = [];
+  const warnings: string[] = [];
+  const check = <T>(read: () => T): T | undefined => {
+    try {
+      return read();
+    } catch (error) {
+      problems.push((error as Error).message);
+    }
+  };
+  const { AUTH_SECRET, CONTACT, GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, MAIL_FROM, MESSAGES_TO, OPERATOR, SMTP_URL } = env;
+
+  const port = Number(env.PORT || 8080);
+  if (!Number.isInteger(port) || port < 1 || port > 65_535) problems.push("PORT must be a whole number from 1 to 65535.");
+  const host = env.HOST || "127.0.0.1";
+  const proxies = Number(env.TRUST_PROXY || 0);
+  if (!Number.isInteger(proxies) || proxies < 0 || proxies > MOST_PROXIES) {
+    problems.push(`TRUST_PROXY must be the number of proxies in front of this server, from 0 to ${MOST_PROXIES}.`);
+  }
+
+  const url = env.PUBLIC_URL || undefined;
+  const parsed = url && URL.canParse(url) ? new URL(url) : null;
+  if (!url) {
+    if (!isThisComputer(host)) problems.push("PUBLIC_URL is missing. Set it to the address people type, such as https://diagrams.example.com");
+    else if (proxies) problems.push("TRUST_PROXY is set, so PUBLIC_URL is needed too. Set it to the address people type, such as https://diagrams.example.com");
+  } else if (!parsed || !/^https?:$/.test(parsed.protocol)) {
+    problems.push("PUBLIC_URL must be a full address, such as https://diagrams.example.com");
+  } else if (parsed.username || parsed.pathname !== "/" || parsed.search || parsed.hash) {
+    problems.push("PUBLIC_URL must be only the start of the address, such as https://diagrams.example.com, with nothing after it.");
+  } else if (parsed.protocol === "http:" && (!isThisComputer(parsed.hostname) || proxies)) {
+    problems.push("PUBLIC_URL must be the https:// address people type. Without HTTPS, others on the network can read passwords. Only http://localhost works without it, and only with no proxy.");
+  } else if (isThisComputer(parsed.hostname) && !isThisComputer(host)) {
+    warnings.push("PUBLIC_URL is an address on this computer, so nobody can sign in from another one.");
+  }
+
+  if (AUTH_SECRET && AUTH_SECRET.length < SHORTEST_SECRET) {
+    problems.push(`AUTH_SECRET must have at least ${SHORTEST_SECRET} characters. Leave it out to have one made.`);
+  }
+  if (Boolean(GITHUB_CLIENT_ID) !== Boolean(GITHUB_CLIENT_SECRET)) {
+    problems.push("GitHub sign-in needs both GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET.");
+  }
+  if (SMTP_URL && !(URL.canParse(SMTP_URL) && /^smtps?:$/.test(new URL(SMTP_URL).protocol) && new URL(SMTP_URL).hostname)) {
+    problems.push("SMTP_URL must look like smtps://user:password@mail.example.com. Write special characters in the password as %40 for @, %2F for / and so on.");
+  }
+  if (SMTP_URL && !MAIL_FROM) problems.push("SMTP_URL is set, so MAIL_FROM is needed too.");
+  if (MAIL_FROM && !isAddress(MAIL_FROM)) problems.push("MAIL_FROM must be an email address, such as Diagram Desk <hello@example.com>");
+  if (MESSAGES_TO && !isAddress(MESSAGES_TO)) problems.push("MESSAGES_TO must be an email address.");
+  const storage = check(() => storageFrom(env));
+  const accountBytes = check(() => accountBytesFrom(env));
+
+  if (!SMTP_URL) warnings.push("Email sign-in is off, because SMTP_URL is not set.");
+  if (!GITHUB_CLIENT_ID && !GITHUB_CLIENT_SECRET) warnings.push("GitHub sign-in is off, because GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET are not set.");
+  if (storage?.keepDays === 0) warnings.push("Backups are off, because BACKUP_DAYS is 0.");
+  if (!CONTACT) warnings.push("The privacy page cannot say who to ask, because CONTACT is not set.");
+  if (!MESSAGES_TO || !SMTP_URL) warnings.push("The contact form is off. It needs MESSAGES_TO and SMTP_URL.");
+
+  if (problems.length || !storage || !accountBytes) return { problems };
+  return {
+    problems: null,
+    warnings,
+    mail: SMTP_URL ? { url: SMTP_URL, from: MAIL_FROM! } : undefined,
+    options: {
+      database: storage.database,
+      backups: storage.keepDays ? { folder: storage.folder, keepDays: storage.keepDays } : undefined,
+      accountBytes,
+      host,
+      port,
+      url: parsed?.origin,
+      proxies,
+      secret: AUTH_SECRET || undefined,
+      github: githubFrom(env),
+      blockedDomains: listFrom(env.BLOCKED_EMAIL_DOMAINS),
+      operator: OPERATOR || undefined,
+      contact: CONTACT || undefined,
+      messagesTo: MESSAGES_TO || undefined,
+    },
+  };
+}

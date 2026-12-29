@@ -3,10 +3,14 @@ import { fetchClientMetadataResource } from "@better-auth/cimd/node";
 import { mcp, requireMcpAuth } from "@better-auth/mcp";
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
+import { hashPassword, verifyPassword } from "better-auth/crypto";
 import { getMigrations } from "better-auth/db/migration";
 import { jwt } from "better-auth/plugins";
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { DatabaseSync } from "node:sqlite";
+import { setTimeout as sleep } from "node:timers/promises";
 import { isThrowaway } from "./email-rules.ts";
+import { gate, Guesses } from "./guesses.ts";
 import type { SendMail } from "./mail.ts";
 
 /** The app puts the caller's real address here, replacing anything sent in. */
@@ -45,6 +49,18 @@ const MINUTES = 60;
 const UNCONFIRMED_DAYS = 7;
 const THROWAWAY = "Temporary email addresses cannot be used here. Use one you will keep.";
 
+/** Marks a browser that has been in an account. See Guesses. */
+const KNOWN_BROWSER = "diagramdesk.known_browser";
+const KNOWN_DAYS = 180;
+/** Checking a password is heavy on purpose. More at once would only slow down everything else. */
+const PASSWORDS_AT_ONCE = 2;
+const PASSWORDS_WAITING = 50;
+/** These answers take at least this long, so that their timing does not show who has an account. */
+const QUIET_PATHS = /\/(?:request-password-reset|sign-up\/email)$/;
+const QUIET_TIME = 250;
+/** How long a stopping server waits for mail that is still being sent. */
+const LAST_MAIL = 10_000;
+
 export async function createAuth(given: AuthOptions) {
   const { db, url, secret, sendMail, github, blockedDomains, limited, onUserDeleted } = given;
   const resource = `${url}/mcp`;
@@ -55,6 +71,25 @@ export async function createAuth(given: AuthOptions) {
       db.prepare(`DELETE FROM "${table}" WHERE "userId" = ?1 AND (?2 IS NULL OR "clientId" = ?2)`).run(user, client);
     }
   };
+
+  // Mail is sent after the answer, or the wait for it would show who has an account.
+  const mailing = new Set<Promise<unknown>>();
+  const inBackground = (task: Promise<unknown>) => {
+    mailing.add(task);
+    void task.finally(() => mailing.delete(task));
+  };
+
+  const guesses = new Guesses(secret);
+  const passwords = gate(PASSWORDS_AT_ONCE, PASSWORDS_WAITING);
+  /** What is known about the request being answered. */
+  const visit = new AsyncLocalStorage<{ knownBrowser: boolean }>();
+  const checked = async <T>(work: () => Promise<T>): Promise<T> => {
+    const answer = await passwords(work, visit.getStore()?.knownBrowser);
+    if (answer === null) throw new APIError("SERVICE_UNAVAILABLE", { code: "BUSY", message: "Many people are signing in right now. Try again in a moment." });
+    return answer;
+  };
+  /** Requests that chose a new password, with the address of the account. */
+  const resets = new WeakMap<Request, string>();
 
   const send = async (to: string, subject: string, ...lines: string[]) => {
     try {
@@ -80,7 +115,14 @@ export async function createAuth(given: AuthOptions) {
       revokeSessionsOnPasswordReset: true,
       resetPasswordTokenExpiresIn: 30 * MINUTES,
       // Whoever knew the old password may have connected an app.
-      onPasswordReset: async ({ user }) => disconnect(user.id, null),
+      onPasswordReset: async ({ user }, request) => {
+        disconnect(user.id, null);
+        if (request) resets.set(request, user.email);
+      },
+      password: {
+        hash: (password) => checked(() => hashPassword(password)),
+        verify: (given) => checked(() => verifyPassword(given)),
+      },
       sendResetPassword: ({ user, url: link }) =>
         send(
           user.email,
@@ -159,6 +201,32 @@ export async function createAuth(given: AuthOptions) {
         if (typeof email === "string" && isThrowaway(email, blockedDomains)) {
           throw new APIError("FORBIDDEN", { code: "THROWAWAY_EMAIL", message: THROWAWAY });
         }
+        // Refused before the password is looked at, and also for addresses without an account.
+        const guessed: unknown = limited && context.path === "/sign-in/email" ? context.body?.email : undefined;
+        if (typeof guessed === "string") {
+          const mark = context.getCookie(KNOWN_BROWSER);
+          if (!guesses.start(guessed, mark)) {
+            throw new APIError("TOO_MANY_REQUESTS", { code: "TOO_MANY_GUESSES", message: "Too many wrong passwords for this account." });
+          }
+          const store = visit.getStore();
+          if (store) store.knownBrowser = guesses.knows(guessed, mark);
+        }
+      }),
+      after: createAuthMiddleware(async (context) => {
+        const { returned, newSession } = context.context;
+        const wrong = returned instanceof APIError && returned.status === "UNAUTHORIZED";
+        const guessed: unknown = limited && context.path === "/sign-in/email" ? context.body?.email : undefined;
+        if (typeof guessed === "string" && !wrong) guesses.takeBack(guessed, context.getCookie(KNOWN_BROWSER));
+        const owner = newSession?.user.email ?? (context.request && resets.get(context.request));
+        if (owner) {
+          context.setCookie(KNOWN_BROWSER, guesses.mark(owner), {
+            path: "/api/auth",
+            httpOnly: true,
+            sameSite: "lax",
+            secure: url.startsWith("https://"),
+            maxAge: KNOWN_DAYS * 24 * 60 * MINUTES,
+          });
+        }
       }),
     },
     user: {
@@ -185,6 +253,10 @@ export async function createAuth(given: AuthOptions) {
       customRules: {
         "/get-session": false,
         "/sign-in/email": { window: 5 * MINUTES, max: 10 },
+        // These check a password too. They need a session, but it may be a borrowed one.
+        "/verify-password": { window: 5 * MINUTES, max: 10 },
+        "/change-password": { window: 5 * MINUTES, max: 10 },
+        "/delete-user": { window: 5 * MINUTES, max: 10 },
         // These send mail, so they are kept scarce.
         "/sign-up/email": { window: 10 * MINUTES, max: 5 },
         "/send-verification-email": { window: 10 * MINUTES, max: 5 },
@@ -195,6 +267,7 @@ export async function createAuth(given: AuthOptions) {
       // The library turns these off by itself in tests. Keep them on everywhere.
       disableOriginCheck: false,
       disableCSRFCheck: false,
+      backgroundTasks: { handler: inBackground },
       ipAddress: { ipAddressHeaders: [ADDRESS_HEADER] },
       cookiePrefix: "diagramdesk",
     },
@@ -248,7 +321,14 @@ export async function createAuth(given: AuthOptions) {
         new Date(now - UNCONFIRMED_DAYS * 24 * 60 * MINUTES * 1000).toISOString(),
       );
     },
-    handler: (request: Request) => auth.handler(request),
+    async handler(request: Request): Promise<Response> {
+      const wait = QUIET_PATHS.test(new URL(request.url).pathname) && sleep(QUIET_TIME);
+      const response = await visit.run({ knownBrowser: false }, () => auth.handler(request));
+      await wait;
+      return response;
+    },
+    /** Waits for mail that is still being sent, but not forever. */
+    finishMail: () => Promise.race([Promise.all(mailing), sleep(LAST_MAIL, undefined, { ref: false })]),
     /** The id of whoever sent this request, or null. */
     async userId(headers: Headers): Promise<string | null> {
       return (await auth.api.getSession({ headers }))?.user.id ?? null;

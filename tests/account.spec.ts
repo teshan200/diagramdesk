@@ -52,6 +52,10 @@ test("a forgotten password can be replaced", async ({ browser }) => {
   await page.getByLabel("Password").fill("not the password");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("alert")).toHaveText("That email and password do not match an account.");
+  await page.route("**/api/auth/sign-in/email", (route) => route.fulfill({ status: 429, json: { code: "TOO_MANY_GUESSES" } }));
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("Try again in 15 minutes, or choose a new password");
+  await page.unroute("**/api/auth/sign-in/email");
   await page.getByRole("button", { name: "Forgot your password?" }).click();
   await page.getByRole("button", { name: "Send a link" }).click();
   await expect(page.getByRole("status")).toContainText("on its way");

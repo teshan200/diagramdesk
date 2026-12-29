@@ -90,6 +90,8 @@ export function SignIn({ forApp, token, error }: { forApp: boolean; token: strin
         setSent(`Confirm your address first. We sent a new link to ${email}.`);
       } else if (failure.code === "INVALID_EMAIL_OR_PASSWORD") {
         setProblem("That email and password do not match an account.");
+      } else if (failure.code === "TOO_MANY_GUESSES") {
+        setProblem("Too many wrong passwords for this account. Try again in 15 minutes, or choose a new password with the link below.");
       } else if (failure.code === "INVALID_TOKEN") {
         go("forgot");
         setProblem(explain("invalid_token"));

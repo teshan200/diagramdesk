@@ -24,6 +24,12 @@ export class RateLimit {
     return count <= this.#most;
   }
 
+  /** Takes back one counted action. */
+  giveBack(address: string) {
+    const count = this.#counts.get(address);
+    if (count) this.#counts.set(address, count - 1);
+  }
+
   isSpent(address: string): boolean {
     return Math.floor(this.#now() / this.#length) === this.#window && (this.#counts.get(address) ?? 0) >= this.#most;
   }

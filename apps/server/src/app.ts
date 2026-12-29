@@ -5,9 +5,10 @@ import { bodyLimit } from "hono/body-limit";
 import { streamSSE } from "hono/streaming";
 import { ADDRESS_HEADER, type Auth } from "./auth.ts";
 import { createConnector } from "./connector.ts";
-import { addressGroup, RateLimit } from "./limits.ts";
+import { RateLimit } from "./limits.ts";
 import type { Mail, SendMail } from "./mail.ts";
 import { MAX_SHEETS, StoreFull, type Access, type Role, type SharedSheet, type SheetStore } from "./store.ts";
+import { visitors } from "./visitors.ts";
 
 export const MAX_SOURCE_BYTES = 100 * 1024;
 const MAX_NAME = 80;
@@ -50,8 +51,8 @@ interface Options {
   /** The script that shows drawings inside a chat. */
   view?: string;
   limits?: Partial<Limits>;
-  /** Only when a proxy in front sets X-Forwarded-For. */
-  trustProxy?: boolean;
+  /** How many proxies are in front, each adding to X-Forwarded-For. */
+  proxies?: number;
 }
 
 type News = { event: "sheet"; sheet: SharedSheet } | { event: "removed"; message: string } | { event: "people"; count: number };
@@ -76,7 +77,7 @@ const CONTENT_POLICY = [
 
 const DELETED: News = { event: "removed", message: "This sheet was deleted." };
 
-export function createApp({ store, auth, url, outbox, about, messages, site, view, limits: custom, trustProxy = false }: Options) {
+export function createApp({ store, auth, url, outbox, about, messages, site, view, limits: custom, proxies = 0 }: Options) {
   const limits = { ...defaultLimits, ...custom };
   const creates = new RateLimit(limits.create);
   const saves = new RateLimit(limits.save);
@@ -101,10 +102,8 @@ export function createApp({ store, auth, url, outbox, about, messages, site, vie
       }
     }
   };
-  const addressOf = (c: Context) => {
-    const forwarded = trustProxy ? c.req.header("x-forwarded-for")?.split(",").at(-1)?.trim() : undefined;
-    return addressGroup(forwarded || getConnInfo(c).remote.address || "unknown");
-  };
+  const visitor = visitors(proxies);
+  const addressOf = (c: Context) => visitor(getConnInfo(c).remote.address, c.req.header("x-forwarded-for"));
   const fail = (c: Context, status: 400 | 401 | 403 | 404 | 413 | 429, error: string) => c.json({ error }, status);
   const tooMany = (c: Context) => {
     c.header("Retry-After", "60");

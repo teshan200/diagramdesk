@@ -24,7 +24,8 @@ export interface ServerOptions extends Partial<Pick<AuthOptions, "sendMail" | "g
   /** The built script that shows drawings inside a chat. */
   view?: string;
   limits?: Partial<Limits>;
-  trustProxy?: boolean;
+  /** How many proxies are in front of this server. */
+  proxies?: number;
   /** Copies the database once a day. */
   backups?: BackupOptions;
   /** Who runs this copy, and how to reach them. Shown on the privacy page. */
@@ -75,7 +76,7 @@ function freePort(host: string): Promise<number> {
 }
 
 export async function startServer(options: ServerOptions) {
-  const { database, host = "127.0.0.1", limits, outbox, github, blockedDomains, site, view, trustProxy, backups, operator, contact, messagesTo } = options;
+  const { database, host = "127.0.0.1", limits, outbox, github, blockedDomains, site, view, proxies, backups, operator, contact, messagesTo } = options;
   const sendMail = outbox ? async (mail: Mail) => void outbox.push(mail) : options.sendMail;
   const port = options.port || (await freePort(host));
   const url = (options.url ?? `http://localhost:${port}`).replace(/\/+$/, "");
@@ -105,7 +106,7 @@ export async function startServer(options: ServerOptions) {
     site,
     view: view && existsSync(view) ? readFileSync(view, "utf8") : undefined,
     limits,
-    trustProxy,
+    proxies,
   });
   const server = await new Promise<Server>((resolve, reject) => {
     const starting = serve({ fetch: app.fetch, port, hostname: host }, () => resolve(starting)) as Server;
@@ -135,6 +136,7 @@ export async function startServer(options: ServerOptions) {
       server.closeAllConnections();
       await closed;
       await closeApp();
+      await auth.finishMail();
       clearInterval(timer);
       await upkeep;
       store.close();
