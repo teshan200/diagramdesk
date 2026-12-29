@@ -11,6 +11,13 @@ export function storageFrom({ DATABASE, BACKUP_DIR, BACKUP_DAYS }: NodeJS.Proces
   return { database, folder: BACKUP_DIR ? resolve(ROOT, BACKUP_DIR) : join(dirname(database), "backups"), keepDays };
 }
 
+/** Room for one account, in bytes. */
+export function accountBytesFrom({ ACCOUNT_MB }: NodeJS.ProcessEnv) {
+  const megabytes = Number(ACCOUNT_MB || 50);
+  if (!(megabytes >= 1)) throw new Error("ACCOUNT_MB must be a number, 1 or more.");
+  return megabytes * 1024 * 1024;
+}
+
 export function githubFrom({ GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET }: NodeJS.ProcessEnv) {
   return GITHUB_CLIENT_ID && GITHUB_CLIENT_SECRET
     ? { clientId: GITHUB_CLIENT_ID, clientSecret: GITHUB_CLIENT_SECRET }

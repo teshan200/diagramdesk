@@ -1,4 +1,5 @@
 import { azureFolders } from "./azure-services.ts";
+import { changeDirectives, directives } from "./lines.ts";
 
 /** Azure diagrams are written as calls, `AzureFunction(resize, "Resize", "Node")`, with ordinary arrows between them. */
 
@@ -28,18 +29,21 @@ const isMade = /^(?:Microsoft|Power|Health|Med|DICOM|FHIR|App)/;
 export const fullName = ({ name, label }: AzureService) => (label === "Azure" || isMade.test(name) ? label : `Azure ${label}`);
 
 const site = String.raw`https:\/\/raw\.githubusercontent\.com\/(?:plantuml-stdlib|RicardoNiepel)\/Azure-PlantUML\/\S*?\bdist`;
-const direct = new RegExp(String.raw`^(\s*!include)(?:url)?\s+${site}\/(\S+?)\.puml[ \t]*$`, "gim");
-const shortcut = new RegExp(String.raw`^\s*!define\s+(\w+)\s+${site}\/?[ \t]*$`, "im");
+const direct = new RegExp(String.raw`^(\s*!include)(?:url)?\s+${site}\/(\S+?)\.puml[ \t]*$`, "i");
+const shortcut = new RegExp(String.raw`^\s*!define\s+(\w+)\s+${site}\/?[ \t]*$`, "i");
 
 /** The library's own web address, also when it is given a short name first. The same files are shipped here. */
 export function useShippedAzure(source: string): string {
-  const name = shortcut.exec(source)?.[1];
-  const named = name ? source.replace(new RegExp(String.raw`^(\s*!include)(?:url)?\s+${name}\/(\S+?)\.puml[ \t]*$`, "gim"), "$1 <azure/$2>") : source;
-  return named.replace(direct, "$1 <azure/$2>");
+  const name = directives(source).map((line) => shortcut.exec(line)?.[1]).find(Boolean);
+  const named = name && new RegExp(String.raw`^(\s*!include)(?:url)?\s+${name}\/(\S+?)\.puml[ \t]*$`, "i");
+  return changeDirectives(source, (line) => (named ? line.replace(named, "$1 <azure/$2>") : line).replace(direct, "$1 <azure/$2>"));
 }
 
 const includesIn = (source: string) =>
-  [...useShippedAzure(source).matchAll(/^\s*!include\w*\s+<azure\/([^>]+)>/gim)].map((found) => found[1]!.toLowerCase().replace(/\.puml$/, ""));
+  directives(useShippedAzure(source)).flatMap((line) => {
+    const file = /^\s*!include\w*\s+<azure\/([^>]+)>/i.exec(line)?.[1];
+    return file ? file.toLowerCase().replace(/\.puml$/, "") : [];
+  });
 export const includesAzure = (source: string) => includesIn(source).length > 0;
 
 /** The lines a sheet still lacks before it can use this icon. */

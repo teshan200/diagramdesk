@@ -5,7 +5,7 @@ import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { ConnectedCaller } from "./auth.ts";
 import { RateLimit } from "./limits.ts";
-import { MAX_SHEETS, type SharedSheet, type SheetStore } from "./store.ts";
+import { MAX_SHEETS, StoreFull, type SharedSheet, type SheetStore } from "./store.ts";
 
 interface Options {
   store: SheetStore;
@@ -51,10 +51,10 @@ const say = (...lines: string[]): Answer => ({ content: [{ type: "text", text: l
 const refuse = (...lines: string[]): Answer => ({ ...say(...lines), isError: true });
 
 /** Accepts code the way assistants tend to write it: in a code fence, or without markers. */
-function tidyCode(code: string): string {
+export function tidyCode(code: string): string {
   const inside = /^\s*```\w*\n([\s\S]*?)\n?```\s*$/.exec(code)?.[1] ?? code;
   const text = inside.replace(/\r\n?/g, "\n").trim();
-  return /^\s*@start\w+/m.test(text) ? `${text}\n` : `@startuml\n${text}\n@enduml\n`;
+  return /^[ \t]*@start\w+/m.test(text) ? `${text}\n` : `@startuml\n${text}\n@enduml\n`;
 }
 const tidyName = (name: string) => name.replace(/\p{Cc}/gu, " ").trim().slice(0, MAX_NAME);
 
@@ -73,23 +73,26 @@ export function sheetId(text: string, url: string): string | null {
 
 export function createConnector({ store, url, view, callsPerMinute, onSaved, appName }: Options) {
   const calls = new RateLimit(callsPerMinute);
-  const renderer = new ServerRenderer();
+  const renderer = new ServerRenderer({ workers: 2 });
   const linkTo = (id: string) => `${url}/s/${id}`;
 
-  async function draw(code: string): Promise<{ svg: string } | { wrong: string }> {
+  /** `undrawn` means that nothing is known about the code, because it was never drawn to the end. */
+  async function draw(code: string, who: string): Promise<{ svg: string } | { wrong: string; undrawn?: true }> {
     try {
-      const svg = await renderer.render(code);
+      const svg = await renderer.render(code, { who });
       const problem = findProblem(svg);
       if (!problem) return { svg };
       const line = problem.line === null ? "" : `Line ${problem.line}: `;
       const text = problem.line === null ? "" : code.split("\n")[problem.line - 1]?.trim();
       return { wrong: `${line}${problem.message}${text ? `\n> ${text}` : ""}` };
     } catch (error) {
-      if (error instanceof RenderError && error.reason !== "engine") return { wrong: error.message };
+      if (error instanceof RenderError && error.reason !== "engine") return { wrong: error.message, undrawn: true };
       console.error("The connector could not draw:", error);
-      return { wrong: "The drawing engine could not handle this code. Try a simpler diagram." };
+      return { wrong: "The drawing engine could not handle this code. Try a simpler diagram.", undrawn: true };
     }
   }
+
+  const notSaved = ({ undrawn }: { undrawn?: true }) => (undrawn ? "Not saved, because it could not be drawn." : "Not saved, because the code has a mistake.");
 
   /** What every tool that shows a sheet answers with. The drawing goes to the view, not to the model. */
   function show(sheet: SharedSheet, svg: string | null, said: string[], changedLines: number[] = []): Answer {
@@ -129,8 +132,15 @@ export function createConnector({ store, url, view, callsPerMinute, onSaved, app
     };
     const NOT_FOUND =
       "There is no such diagram, or this account cannot open it. If someone shared an edit link, open it once in a browser while signed in.";
-    const limited = <Input>(tool: (input: Input) => Answer | Promise<Answer>) => async (input: Input) =>
-      calls.allow(user) ? tool(input) : refuse("Too many requests. Wait a minute and try again.");
+    const limited = <Input>(tool: (input: Input) => Answer | Promise<Answer>) => async (input: Input) => {
+      if (!calls.allow(user)) return refuse("Too many requests. Wait a minute and try again.");
+      try {
+        return await tool(input);
+      } catch (error) {
+        if (error instanceof StoreFull) return refuse(`Not saved. ${error.message}.`);
+        throw error;
+      }
+    };
 
     server.registerTool(
       "check_diagram",
@@ -142,7 +152,7 @@ export function createConnector({ store, url, view, callsPerMinute, onSaved, app
         _meta: security,
       },
       limited(async ({ code }) => {
-        const result = await draw(tidyCode(code));
+        const result = await draw(tidyCode(code), user);
         return "wrong" in result ? refuse(result.wrong) : say("This code works. It has not been saved.");
       }),
     );
@@ -183,7 +193,7 @@ export function createConnector({ store, url, view, callsPerMinute, onSaved, app
         if (!all.length) return say(wanted ? "No diagram has that in its name." : "This account has no diagrams yet.");
         const lines = all.slice(0, 50).map((sheet) => {
           const day = new Date(sheet.changedAt).toISOString().slice(0, 10);
-          return `- ${sheet.name || "Untitled"} (${typeNames[detectType(sheet.source)]}, changed ${day}) ${linkTo(sheet.id)}`;
+          return `- ${sheet.name || "Untitled"} (${typeNames[sheet.type]}, changed ${day}) ${linkTo(sheet.id)}`;
         });
         return say(...lines, ...(all.length > 50 ? [`${all.length - 50} more. Search by name to find them.`] : []));
       }),
@@ -205,8 +215,8 @@ export function createConnector({ store, url, view, callsPerMinute, onSaved, app
       },
       limited(async ({ name, code }) => {
         const source = tidyCode(code);
-        const result = await draw(source);
-        if ("wrong" in result) return refuse("Not saved, because the code has a mistake.", result.wrong);
+        const result = await draw(source, user);
+        if ("wrong" in result) return refuse(notSaved(result), result.wrong);
         const sheet = store.create(by(), tidyName(name), source);
         if (!sheet) return refuse(`This account already holds ${MAX_SHEETS} diagrams. Some have to be deleted first.`);
         return show(sheet, result.svg, [
@@ -230,11 +240,11 @@ export function createConnector({ store, url, view, callsPerMinute, onSaved, app
         const found = find(diagram);
         if (!found) return refuse(NOT_FOUND);
         const { sheet, access } = found;
-        const result = await draw(sheet.source);
+        const result = await draw(sheet.source, user);
         return show(sheet, "svg" in result ? result.svg : null, [
           `"${sheet.name || "Untitled"}", revision ${sheet.revision}. ${access.role ? "You can change it." : "You can only view it."}`,
           linkTo(sheet.id),
-          ...("wrong" in result ? [`It has a mistake now. ${result.wrong}`] : []),
+          ...("wrong" in result ? [result.undrawn ? `It could not be drawn now. ${result.wrong}` : `It has a mistake now. ${result.wrong}`] : []),
           `\n${sheet.source}`,
         ]);
       }),
@@ -289,9 +299,9 @@ export function createConnector({ store, url, view, callsPerMinute, onSaved, app
           }
           source = parts.join(edit.replace.replace(/\r\n?/g, "\n"));
         }
-        const result = await draw(source);
+        const result = await draw(source, user);
         // A new title is fine even while someone is halfway through fixing the code.
-        if ("wrong" in result && source !== sheet.source) return refuse("Not saved, because the code has a mistake.", result.wrong);
+        if ("wrong" in result && source !== sheet.source) return refuse(notSaved(result), result.wrong);
 
         // Drawing takes a moment, and access may have ended meanwhile.
         if (!store.access(sheet.id, user)?.role) return refuse("This account can no longer change this diagram.");

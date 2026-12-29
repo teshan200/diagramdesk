@@ -248,7 +248,7 @@ export function suggest(source: string, line: number, column: number, asked = fa
   };
 
   const others = lines.map((other, i) => (i === line ? "" : other));
-  const kind = /^\s*@start(\w+)/m.exec(others.join("\n"))?.[1]?.toLowerCase();
+  const kind = /^[ \t]*@start(\w+)/m.exec(others.join("\n"))?.[1]?.toLowerCase();
   const isBlank = asked && !source.trim();
   if (isBlank || /^\s*@\w*$/.test(typed)) {
     const options = kind

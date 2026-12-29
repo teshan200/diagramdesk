@@ -1,6 +1,6 @@
 import { serve } from "@hono/node-server";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statfsSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import { createServer, type AddressInfo } from "node:net";
 import { dirname, join } from "node:path";
@@ -13,6 +13,8 @@ import { SheetStore } from "./store.ts";
 export interface ServerOptions extends Partial<Pick<AuthOptions, "sendMail" | "github" | "blockedDomains" | "secret" | "fetchAppDetails">> {
   /** Where accounts and sheets are kept, or ":memory:". */
   database: string;
+  /** Room for one account's sheets, with their history. */
+  accountBytes?: number;
   port: number;
   /** Only this computer can connect, unless you set another host. */
   host?: string;
@@ -35,6 +37,23 @@ export interface ServerOptions extends Partial<Pick<AuthOptions, "sendMail" | "g
 }
 
 const HOUR = 60 * 60 * 1000;
+/** Kept free, so that sign-in and the database itself keep working on a full disk. */
+const DISK_RESERVE = 500 * 1024 * 1024;
+
+/** Looks at the disk at most every ten seconds. */
+export function diskWatch(folder: string, free = () => { const { bavail, bsize } = statfsSync(folder); return bavail * bsize; }) {
+  let checked = -Infinity;
+  let hasRoom = true;
+  return () => {
+    if (performance.now() - checked > 10_000) {
+      checked = performance.now();
+      const had = hasRoom;
+      hasRoom = free() > DISK_RESERVE;
+      if (had && !hasRoom) console.error("The disk is nearly full. Nothing new is saved until there is room.");
+    }
+    return hasRoom;
+  };
+}
 
 /** Signs cookies. Made once and kept beside the database, unless one is given. */
 function keepSecret(database: string): string {
@@ -61,7 +80,10 @@ export async function startServer(options: ServerOptions) {
   const port = options.port || (await freePort(host));
   const url = (options.url ?? `http://localhost:${port}`).replace(/\/+$/, "");
   if (database !== ":memory:") mkdirSync(dirname(database), { recursive: true });
-  const store = new SheetStore(database);
+  const store = new SheetStore(database, {
+    accountBytes: options.accountBytes,
+    hasRoom: database === ":memory:" ? undefined : diskWatch(dirname(database)),
+  });
   const auth = await createAuth({
     db: store.db,
     url,

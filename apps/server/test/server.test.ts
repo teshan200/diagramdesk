@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { addressGroup, RateLimit } from "../src/limits.ts";
+import { diskWatch } from "../src/server.ts";
 import { MAX_SHEETS, MAX_VERSIONS, SheetStore } from "../src/store.ts";
 import { startWorld, type Person } from "./people.ts";
 
@@ -249,11 +250,109 @@ test("an account can only hold so many sheets", () => {
   store.close();
 });
 
+describe("room", () => {
+  const KB = 1024;
+  const text = (kilobytes: number, letter = "x") => letter.repeat(kilobytes * KB);
+
+  test("a full account takes nothing more, by any route, and room comes back", async () => {
+    const { ann, bob, path, links } = await world({ accountBytes: 100 * KB });
+    const { editKey } = await links({ edit: true });
+    await bob.call("POST", `${path}/join`, { key: editKey });
+    const storage = async (who: Person) => (await who.call("GET", "/sheets")).json.storage;
+
+    const big = (await ann.call("POST", "/sheets", { name: "Big", source: text(45) })).json.sheet;
+    // The code counts twice: as it is now, and as its first version.
+    expect((await storage(ann)).used).toBeGreaterThan(90 * KB);
+    const before = (await ann.call("GET", path)).json.sheet;
+
+    for (const refused of [
+      await ann.call("POST", "/sheets", { name: "More", source: text(6) }),
+      await ann.call("PUT", path, change(1, text(6))),
+    ]) {
+      expect(refused).toMatchObject({ status: 413, json: { error: "Account full. Delete some diagrams" } });
+    }
+    const byGuest = await bob.call("PUT", path, change(1, text(6)));
+    expect(byGuest).toMatchObject({ status: 413, json: { error: "The owner's account is full" } });
+    // A refused change leaves nothing behind.
+    expect((await ann.call("GET", path)).json.sheet).toEqual(before);
+    expect((await ann.call("GET", `${path}/versions`)).json.versions).toHaveLength(1);
+    // It is the owner's room, not the guest's.
+    expect((await storage(bob)).used).toBe(0);
+    expect((await bob.call("POST", "/sheets", { name: "Own", source: text(6) })).status).toBe(201);
+
+    // Small changes still fit, and restoring is a change like any other.
+    expect((await ann.call("PUT", path, change(1, text(2)))).status).toBe(200);
+    expect((await ann.call("PUT", path, change(2, "small"))).status).toBe(200);
+    let last = 200;
+    for (let i = 0; i < 9 && last === 200; i++) last = (await ann.call("POST", `${path}/versions/${i % 2 ? 1 : 2}/restore`)).status;
+    expect(last).toBe(413);
+
+    expect((await ann.call("DELETE", `/sheets/${big.id}`)).status).toBe(200);
+    expect((await ann.call("POST", "/sheets", { name: "More", source: text(6) })).status).toBe(201);
+  });
+
+  test("the size kept for each sheet is right after every kind of change", () => {
+    const store = new SheetStore(":memory:");
+    const real = () =>
+      store.db
+        .prepare(
+          `SELECT coalesce(sum(octet_length(source) + octet_length(name)), 0) + (SELECT coalesce(sum(octet_length(source) + octet_length(name)), 0) FROM versions) AS n FROM sheets`,
+        )
+        .get()!.n;
+    const { id } = store.create({ user: "ann" }, "Näme", "één")!;
+    expect(store.used("ann")).toBe(real());
+    for (let i = 1; i < 130; i++) store.save(id, i, "Näme", text(i % 20, "é"), { user: "ann", app: "App" });
+    expect(store.used("ann")).toBe(real());
+    store.restore(id, 1, { user: "ann" });
+    expect(store.used("ann")).toBe(real());
+    store.remove(id);
+    expect(store.used("ann")).toBe(0);
+    store.close();
+  });
+
+  test("nothing is saved on a nearly full disk, but it can be read and deleted", () => {
+    let free = 1e12;
+    const watch = diskWatch(".", () => free);
+    expect(watch()).toBe(true);
+    let hasRoom = true;
+    const store = new SheetStore(":memory:", { hasRoom: () => hasRoom });
+    const { id } = store.create({ user: "ann" }, "Loan", "A -> B")!;
+    hasRoom = false;
+    expect(() => store.create({ user: "ann" }, "Loan", "")).toThrow("no room left");
+    expect(() => store.save(id, 1, "Loan", "A -> C", { user: "ann" })).toThrow("no room left");
+    expect(store.get(id)).toMatchObject({ source: "A -> B" });
+    store.remove(id);
+    expect(store.get(id)).toBeNull();
+    store.close();
+    free = 1000;
+    expect(diskWatch(".", () => free)()).toBe(false);
+  });
+
+  test("lists never touch the code of a sheet", () => {
+    const store = new SheetStore(":memory:");
+    const [mine, theirs] = [store.create({ user: "ann" }, "Mine", "A -> B")!, store.create({ user: "bob" }, "Theirs", "class A")!];
+    store.setEditLink(theirs.id, true);
+    store.join(theirs.id, "ann", store.access(theirs.id, "bob")!.editKey!);
+    expect(store.list("ann").map(({ id, type, role, hasEditLink }) => [id, type, role, hasEditLink]).toSorted()).toEqual(
+      [[mine.id, "sequence", "owner", false], [theirs.id, "class", "editor", true]].toSorted(),
+    );
+    store.save(mine.id, 1, "Mine", "[*] --> Open", { user: "ann" });
+    expect(store.list("ann").find(({ id }) => id === mine.id)!.type).toBe("state");
+    const plan = store.db
+      .prepare(
+        "EXPLAIN QUERY PLAN SELECT id, name, type, changed_at, public, edit_key FROM sheets INDEXED BY sheets_by_owner WHERE owner_id = 'ann'",
+      )
+      .all();
+    expect(String(plan[0]!.detail)).toContain("COVERING INDEX");
+    store.close();
+  });
+});
+
 describe("history", () => {
   const minute = 60_000;
   function book() {
     let now = 0;
-    const store = new SheetStore(":memory:", () => now);
+    const store = new SheetStore(":memory:", { now: () => now });
     const { id } = store.create({ user: "ann" }, "Loan", "first text here")!;
     const save = (source: string, user = "ann", app?: string) => {
       const result = store.save(id, store.get(id)!.revision, "Loan", source, { user, app });
@@ -364,6 +463,7 @@ test("sheets from before accounts keep their view links", () => {
       const store = new SheetStore(path);
       expect(store.get("abc")).toEqual({ id: "abc", name: "Old", source: "A -> B", revision: 4 });
       expect(store.access("abc", null)).toEqual({ role: null, public: true, editKey: null });
+      expect(store.db.prepare("SELECT type, bytes FROM sheets").get()).toEqual({ type: "sequence", bytes: 18 });
       expect(store.versions("abc", "ann")).toMatchObject([{ number: 1, name: "Old", savedAt: 1000, by: null }]);
       store.close();
     }

@@ -70,4 +70,7 @@ parentPort!.on("message", ({ id, source, dark }: { id: number; source: string; d
     { dark },
   );
 });
+// First drawings are slow, and so is loading a library. Done here, that does not use up the time of a real diagram.
+const warmUp = [["!include <C4/C4_Context>", 'Person(a, "A")'], ["!include <azure/AzureCommon>", "[A] --> [B]"], ["A -> B"]];
+for (const lines of warmUp) await new Promise<void>((done) => renderToString(["@startuml", ...lines, "@enduml"], () => done(), () => done()));
 parentPort!.postMessage({ ready: true });

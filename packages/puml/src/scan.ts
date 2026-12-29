@@ -1,5 +1,6 @@
 import { argument, arrowEnds, readCall } from "./c4.ts";
 import { hasCalls, type DiagramType } from "./detect.ts";
+import { LONGEST_LINE } from "./lines.ts";
 
 /** A name as written in one line of code. `text` leaves out quotes and brackets. */
 export interface Name {
@@ -31,6 +32,7 @@ const arrow =
 const bracketed: DiagramType[] = ["usecase", "component", "c4", "azure", "other"];
 
 export function scanLine(line: string, type: DiagramType): ScannedLine {
+  if (line.length > LONGEST_LINE) return { names: [], labelAt: null, hasArrow: false, arrowAt: null };
   const call = hasCalls(type) ? readCall(line) : null;
   if (call) {
     const isArrow = call.kind === "arrow" || call.kind === "layout";

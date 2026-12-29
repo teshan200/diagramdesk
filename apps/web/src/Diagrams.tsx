@@ -2,10 +2,12 @@ import { typeNames } from "@diagramdesk/puml";
 import { useEffect, useRef, useState } from "react";
 import {
   ApiError, BASE, listApps, listSheets, send, siteOf, viewLink,
-  type Account, type ConnectedApp, type ListedSheet,
+  type Account, type ConnectedApp, type Listed, type ListedSheet,
 } from "./api.ts";
 
 const day = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+
+const megabytes = (bytes: number) => Math.round(bytes / 1024 / 1024);
 
 function whoCanOpen(sheet: ListedSheet): string {
   if (sheet.role === "editor") return "Shared with you";
@@ -17,11 +19,12 @@ function whoCanOpen(sheet: ListedSheet): string {
 export function Diagrams({ account }: { account: Account }) {
   // Rows disappear together with their button. The heading then takes the focus.
   const heading = useRef<HTMLHeadingElement>(null);
-  const [sheets, setSheets] = useState<ListedSheet[] | null>(null);
+  const [listed, setListed] = useState<Listed | null>(null);
+  const sheets = listed?.sheets;
   const [problem, setProblem] = useState<string | null>(null);
 
   useEffect(() => {
-    listSheets().then(setSheets, (error: Error) => setProblem(error.message));
+    listSheets().then(setListed, (error: Error) => setProblem(error.message));
   }, []);
 
   async function remove(sheet: ListedSheet) {
@@ -33,9 +36,10 @@ export function Diagrams({ account }: { account: Account }) {
     if (!confirm(question)) return;
     try {
       await send(mine ? "DELETE" : "POST", mine ? `sheets/${sheet.id}` : `sheets/${sheet.id}/leave`);
-      setSheets((old) => old!.filter((other) => other.id !== sheet.id));
+      setListed((old) => ({ ...old!, sheets: old!.sheets.filter((other) => other.id !== sheet.id) }));
       heading.current!.focus();
       setProblem(null);
+      setListed(await listSheets());
     } catch (error) {
       setProblem((error as Error).message);
     }
@@ -54,6 +58,12 @@ export function Diagrams({ account }: { account: Account }) {
       {problem && (
         <p className="problem-note" role="alert">
           {problem}
+        </p>
+      )}
+      {listed && listed.storage.used > listed.storage.limit * 0.8 && (
+        <p>
+          Your diagrams and their history use {megabytes(listed.storage.used)} of {megabytes(listed.storage.limit)} MB. In a full
+          account, changes cannot be saved.
         </p>
       )}
       {sheets?.length === 0 && <p>Nothing saved yet. Draw something in the editor, then choose “Save to my account”.</p>}

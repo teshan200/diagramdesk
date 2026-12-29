@@ -1,4 +1,3 @@
-import { detectType } from "@diagramdesk/puml";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono, type Context } from "hono";
@@ -8,7 +7,7 @@ import { ADDRESS_HEADER, type Auth } from "./auth.ts";
 import { createConnector } from "./connector.ts";
 import { addressGroup, RateLimit } from "./limits.ts";
 import type { Mail, SendMail } from "./mail.ts";
-import { MAX_SHEETS, type Access, type Role, type SharedSheet, type SheetStore } from "./store.ts";
+import { MAX_SHEETS, StoreFull, type Access, type Role, type SharedSheet, type SheetStore } from "./store.ts";
 
 export const MAX_SOURCE_BYTES = 100 * 1024;
 const MAX_NAME = 80;
@@ -141,6 +140,7 @@ export function createApp({ store, auth, url, outbox, about, messages, site, vie
     if (/^\/(api|s)\//.test(c.req.path)) c.header("X-Robots-Tag", "noindex");
   });
   app.onError((error, c) => {
+    if (error instanceof StoreFull) return c.json({ error: error.message }, error.reason === "account" ? 413 : 507);
     console.error(error);
     return c.json({ error: "The server had a problem. Try again." }, 500);
   });
@@ -226,7 +226,7 @@ export function createApp({ store, auth, url, outbox, about, messages, site, vie
     if (!reads.allow(addressOf(c))) return tooMany(c);
     const user = await userOf(c);
     if (!user) return signInFirst(c);
-    return c.json({ sheets: store.list(user).map(({ source, ...sheet }) => ({ ...sheet, type: detectType(source) })) });
+    return c.json({ sheets: store.list(user), storage: { used: store.used(user), limit: store.accountBytes } });
   });
 
   api.post("/sheets", async (c) => {

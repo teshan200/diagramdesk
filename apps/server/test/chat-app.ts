@@ -18,8 +18,9 @@ afterEach(async () => {
   for (const item of open.splice(0).reverse()) await item.close();
 });
 
-export async function start(limits = {}) {
+export async function start(limits = {}, options: Parameters<typeof startWorld>[0] = {}) {
   const world = await startWorld({
+    ...options,
     limits,
     view: new URL("./view-stub.js", import.meta.url).pathname.replace(/^\/(\w:)/, "$1"),
     fetchAppDetails: async (input) => {

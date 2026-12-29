@@ -105,7 +105,12 @@ export const saveToAccount = (sheet: SavedSheet) =>
 export const setLinks = (id: string, change: { public?: boolean; edit?: boolean }) =>
   send<{ access: Access }>("POST", `sheets/${id}/links`, change).then(({ access }) => access);
 
-export const listSheets = () => send<{ sheets: ListedSheet[] }>("GET", "sheets").then(({ sheets }) => sheets);
+export interface Listed {
+  sheets: ListedSheet[];
+  /** In bytes, with the history of every diagram. */
+  storage: { used: number; limit: number };
+}
+export const listSheets = () => send<Listed>("GET", "sheets");
 
 export interface Version {
   number: number;

@@ -1,4 +1,5 @@
 import { isAzureCall } from "./azure.ts";
+import { changeDirectives, directives } from "./lines.ts";
 import type { Name } from "./scan.ts";
 
 /** C4 diagrams are written as calls: `Person(user, "Reader")` or `Rel(user, app, "Uses")`. Azure icons are too. */
@@ -66,14 +67,17 @@ export type C4Level = "context" | "container" | "component" | "deployment";
 
 /** Which of the library's words a sheet can use. Each file brings in those before it. */
 export function c4Level(source: string): C4Level {
-  const file = /^\s*!include.*\bC4_(\w+)/im.exec(source)?.[1]?.toLowerCase();
+  const file = directives(source)
+    .map((line) => /^\s*!include.*\bC4_(\w+)/i.exec(line)?.[1]?.toLowerCase())
+    .find(Boolean);
   if (file === "container" || file === "component" || file === "deployment") return file;
   return file === "dynamic" || file === "sequence" ? "component" : "context";
 }
 
 /** The library's own web address is what most examples use. The same files are shipped here. */
 export const useShippedC4 = (source: string) =>
-  source.replace(
-    /^(\s*!include)(?:url)?\s+https:\/\/raw\.githubusercontent\.com\/(?:plantuml-stdlib|RicardoNiepel)\/C4-PlantUML\/\S*?\b(C4(?:_\w+)?)\.puml[ \t]*$/gim,
+  changeDirectives(source, (line) =>
+    line.replace(
+    /^(\s*!include)(?:url)?\s+https:\/\/raw\.githubusercontent\.com\/(?:plantuml-stdlib|RicardoNiepel)\/C4-PlantUML\/\S*?\b(C4(?:_\w+)?)\.puml[ \t]*$/i,
     "$1 <C4/$2>",
-  );
+  ));

@@ -21,6 +21,8 @@ const SIGNED_OUT = "Signed out. Sign in in another tab to save";
 
 const SAVE_DELAY = 500;
 const RETRY_DELAY = 3000;
+/** Room comes back when someone deletes diagrams, which takes a while. */
+const FULL_DELAY = 30_000;
 /** The server sends something every 25 seconds. Longer silence means a dead line. */
 const SILENCE = 60_000;
 
@@ -182,6 +184,9 @@ export class SharedSheet {
         retry = RETRY_DELAY;
       } else if (response.status === 403 || response.status === 404) {
         return this.#end(answer.error);
+      } else if (response.status === 413 || response.status === 507) {
+        this.#refused = answer.error;
+        retry = FULL_DELAY;
       } else if (response.status === 429 || response.status >= 500) {
         retry = RETRY_DELAY;
       } else {

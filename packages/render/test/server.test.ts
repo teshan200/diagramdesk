@@ -69,3 +69,49 @@ describe("limits", () => {
     await impatient.close();
   });
 });
+
+describe("taking turns", () => {
+  const bomb = uml('!$a="xxxxxxxxxx"\n!while 1==1\n!$a=$a+$a\n!endwhile\nA -> B');
+  const fine = uml("class Fine");
+
+  test("a diagram that eats memory is stopped early, and only its owner has to wait", async () => {
+    const shared = new ServerRenderer({ workers: 2, timeoutMs: 20_000 });
+    try {
+      await shared.render(fine);
+      const bad = shared.render(bomb, { who: "eve" });
+      const queued = shared.render(fine, { who: "eve" });
+      const others = await Promise.all([1, 2, 3, 4].map((n) => shared.render(fine, { who: `person ${n}` })));
+      expect(others).toHaveLength(4);
+      await expect(bad).rejects.toMatchObject({ reason: "memory" });
+      await expect(queued).rejects.toMatchObject({ reason: "resting" });
+      await expect(shared.render(fine, { who: "eve" })).rejects.toThrow(/Wait \d+ seconds/);
+      expect(linked(await shared.render(fine, { who: "ann" }))).toEqual({ Fine: 1 });
+    } finally {
+      await shared.close();
+    }
+  });
+
+  test("a rest ends", async () => {
+    const shared = new ServerRenderer({ timeoutMs: 20_000, restMs: 50 });
+    try {
+      await expect(shared.render(bomb, { who: "eve" })).rejects.toMatchObject({ reason: "memory" });
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      expect(linked(await shared.render(fine, { who: "eve" }))).toEqual({ Fine: 1 });
+    } finally {
+      await shared.close();
+    }
+  });
+
+  test("someone with many diagrams does not go before someone with one", async () => {
+    const shared = new ServerRenderer();
+    try {
+      const order: string[] = [];
+      const draw = (who: string) => shared.render(fine, { who }).then(() => order.push(who), (error: { reason: string }) => order.push(`${who} ${error.reason}`));
+      await Promise.all([draw("ann"), draw("ann"), draw("ann"), draw("ann"), draw("bob")]);
+      // The fourth is turned away at once. Three of one person's may wait.
+      expect(order).toEqual(["ann busy", "ann", "bob", "ann", "ann"]);
+    } finally {
+      await shared.close();
+    }
+  });
+});

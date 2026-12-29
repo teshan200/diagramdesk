@@ -134,12 +134,12 @@ export async function readLink(pasted: string): Promise<OpenedLink> {
     return { refused: "The diagram in this link cannot be read. Part of the link may be missing." };
   }
   const body = text.replace(/\r\n?/g, "\n").trim();
-  const source = /^\s*@start/m.test(body) ? `${body}\n` : `@startuml\n${body}\n@enduml\n`;
+  const source = /^[ \t]*@start/m.test(body) ? `${body}\n` : `@startuml\n${body}\n@enduml\n`;
   return { name: titleOf(source) || "Linked diagram", source };
 }
 
 const titleOf = (source: string) =>
-  /^\s*title[ \t]+(\S.*)$/im.exec(source)?.[1]?.replace(/^"(.*)"$/, "$1").trim().slice(0, 80);
+  /^[ \t]*title[ \t]+(\S.*)$/im.exec(source)?.[1]?.replace(/^"(.*)"$/, "$1").trim().slice(0, 80);
 
 const MERMAID = /^(?:sequenceDiagram|classDiagram|stateDiagram|erDiagram|flowchart\s|graph\s+(?:TB|TD|BT|RL|LR)\b)/;
 

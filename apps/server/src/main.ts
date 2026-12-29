@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { smtp } from "./mail.ts";
 import { startServer } from "./server.ts";
-import { githubFrom, listFrom, storageFrom } from "./settings.ts";
+import { accountBytesFrom, githubFrom, listFrom, storageFrom } from "./settings.ts";
 
 const fromRoot = (path: string) => fileURLToPath(new URL(`../../../${path}`, import.meta.url));
 
@@ -20,6 +20,7 @@ const github = githubFrom(process.env);
 const { database, folder, keepDays } = storageFrom(process.env);
 const server = await startServer({
   database,
+  accountBytes: accountBytesFrom(process.env),
   backups: keepDays ? { folder, keepDays } : undefined,
   operator: OPERATOR || undefined,
   contact: CONTACT || undefined,

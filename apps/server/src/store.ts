@@ -1,3 +1,4 @@
+import { detectType, type DiagramType } from "@diagramdesk/puml";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 
@@ -23,7 +24,7 @@ export interface Access {
 export interface ListedSheet {
   id: string;
   name: string;
-  source: string;
+  type: DiagramType;
   changedAt: number;
   role: "owner" | "editor";
   public: boolean;
@@ -49,7 +50,26 @@ export interface Version {
 
 export type SaveResult = { saved: SharedSheet } | { stale: SharedSheet } | null;
 
+/** Nothing was stored, because there is no room for it. */
+export class StoreFull extends Error {
+  readonly reason: "account" | "server";
+  constructor(reason: StoreFull["reason"], message: string) {
+    super(message);
+    this.name = "StoreFull";
+    this.reason = reason;
+  }
+}
+
+export interface StoreOptions {
+  now?: () => number;
+  /** Room for one account's sheets, with their history. */
+  accountBytes?: number;
+  /** False when the disk is nearly full. */
+  hasRoom?: () => boolean;
+}
+
 export const MAX_SHEETS = 500;
+export const ACCOUNT_BYTES = 50 * 1024 * 1024;
 const MAX_EDITORS = 100;
 
 const MINUTE = 60_000;
@@ -67,9 +87,13 @@ const secret = (bytes: number) => randomBytes(bytes).toString("base64url");
 export class SheetStore {
   readonly db: DatabaseSync;
   readonly #now: () => number;
+  readonly #hasRoom: () => boolean;
+  readonly accountBytes: number;
 
-  constructor(path: string, now: () => number = Date.now) {
+  constructor(path: string, { now = Date.now, accountBytes = ACCOUNT_BYTES, hasRoom = () => true }: StoreOptions = {}) {
     this.#now = now;
+    this.#hasRoom = hasRoom;
+    this.accountBytes = accountBytes;
     this.db = new DatabaseSync(path);
     this.db.exec(`
       PRAGMA journal_mode = WAL;
@@ -92,7 +116,6 @@ export class SheetStore {
         edit_key TEXT,
         changed_at INTEGER NOT NULL
       ) STRICT;
-      CREATE INDEX IF NOT EXISTS sheets_owner ON sheets (owner_id);
       CREATE TABLE IF NOT EXISTS editors (
         sheet_id TEXT NOT NULL REFERENCES sheets (id) ON DELETE CASCADE,
         user_id TEXT NOT NULL,
@@ -126,19 +149,72 @@ export class SheetStore {
         SELECT id, 1, name, source, changed_at, changed_at FROM sheets
         WHERE id NOT IN (SELECT sheet_id FROM versions);
     `);
+    this.#addFacts();
     this.db.exec("COMMIT");
   }
 
-  /** Null when the account is full. */
+  /**
+   * What lists and limits need, so that they never read the code of every sheet.
+   * SQLite would still read past the code to reach a column behind it, so lists
+   * are answered from two indexes that hold all they show.
+   */
+  #addFacts() {
+    const columns = this.db.prepare("PRAGMA table_info(sheets)").all().map((column) => column.name);
+    if (!columns.includes("type")) {
+      this.db.exec("ALTER TABLE sheets ADD COLUMN type TEXT; ALTER TABLE sheets ADD COLUMN bytes INTEGER;");
+      for (const { id } of this.db.prepare("SELECT id FROM sheets").all()) this.#noteFacts(id as string);
+    }
+    const listed = "name, type, changed_at, public, edit_key, bytes";
+    this.db.exec(`
+      DROP INDEX IF EXISTS sheets_owner;
+      CREATE INDEX IF NOT EXISTS sheets_by_owner ON sheets (owner_id, id, ${listed});
+      CREATE INDEX IF NOT EXISTS sheets_by_id ON sheets (id, owner_id, ${listed});
+    `);
+  }
+
+  /** Writes down a sheet's type, and its size with all its versions. */
+  #noteFacts(id: string): number {
+    const { source, name } = this.get(id)!;
+    const history = this.db
+      .prepare("SELECT coalesce(sum(octet_length(source) + octet_length(name)), 0) AS n FROM versions WHERE sheet_id = ?")
+      .get(id)!.n as number;
+    const bytes = Buffer.byteLength(source) + Buffer.byteLength(name) + history;
+    this.db.prepare("UPDATE sheets SET type = ?, bytes = ? WHERE id = ?").run(detectType(source), bytes, id);
+    return bytes;
+  }
+
+  /** How much of its room an account uses. */
+  used(user: string): number {
+    return this.db.prepare("SELECT coalesce(sum(bytes), 0) AS n FROM sheets INDEXED BY sheets_by_owner WHERE owner_id = ?").get(user)!.n as number;
+  }
+
+  /** Call after a change, inside the same transaction. Undoes it by throwing when it took too much room. */
+  #checkRoom(id: string, before: number, by: Author) {
+    if (this.#noteFacts(id) <= before) return;
+    const owner = this.db.prepare("SELECT owner_id FROM sheets WHERE id = ?").get(id)!.owner_id as string | null;
+    if (owner === null || this.used(owner) <= this.accountBytes) return;
+    throw new StoreFull(
+      "account",
+      owner === by.user ? "Account full. Delete some diagrams" : "The owner's account is full",
+    );
+  }
+
+  #checkDisk() {
+    if (!this.#hasRoom()) throw new StoreFull("server", "The site has no room left now");
+  }
+
+  /** Null when the account has too many sheets. Throws StoreFull when there is no room. */
   create(by: Author, name: string, source: string): SharedSheet | null {
     const count = this.db.prepare("SELECT count(*) AS n FROM sheets WHERE owner_id = ?").get(by.user)!.n as number;
     if (count >= MAX_SHEETS) return null;
+    this.#checkDisk();
     const sheet = { id: secret(12), name, source, revision: 1 };
     this.#together(() => {
       this.db
         .prepare("INSERT INTO sheets (id, owner_id, name, source, revision, changed_at) VALUES (?, ?, ?, ?, 1, ?)")
         .run(sheet.id, by.user, name, source, this.#now());
       this.#keepVersion(sheet, by);
+      this.#checkRoom(sheet.id, 0, by);
     });
     return sheet;
   }
@@ -164,15 +240,19 @@ export class SheetStore {
   list(user: string): ListedSheet[] {
     const rows = this.db
       .prepare(
-        `SELECT id, name, source, changed_at, public, edit_key IS NOT NULL AS has_link, owner_id = ?1 AS owned
-         FROM sheets WHERE owner_id = ?1 OR id IN (SELECT sheet_id FROM editors WHERE user_id = ?1)
+        `SELECT id, name, type, changed_at, public, edit_key IS NOT NULL AS has_link, 1 AS owned
+         FROM sheets INDEXED BY sheets_by_owner WHERE owner_id = ?1
+         UNION ALL
+         SELECT id, name, type, changed_at, public, edit_key IS NOT NULL, 0
+         FROM editors CROSS JOIN sheets INDEXED BY sheets_by_id ON id = sheet_id
+         WHERE user_id = ?1 AND owner_id IS NOT ?1
          ORDER BY changed_at DESC`,
       )
       .all(user);
     return rows.map((row) => ({
       id: row.id as string,
       name: row.name as string,
-      source: row.source as string,
+      type: row.type as DiagramType,
       changedAt: row.changed_at as number,
       role: row.owned ? "owner" : "editor",
       public: row.public === 1,
@@ -180,7 +260,7 @@ export class SheetStore {
     }));
   }
 
-  /** Saves only on top of the revision the change was made from. */
+  /** Saves only on top of the revision the change was made from. Throws StoreFull when there is no room. */
   save(id: string, revision: number, name: string, source: string, by: Author): SaveResult {
     const now = this.get(id);
     if (!now) return null;
@@ -222,12 +302,15 @@ export class SheetStore {
   }
 
   #write(id: string, name: string, source: string, by: Author, restored: number | null = null): SharedSheet {
+    this.#checkDisk();
     return this.#together(() => {
+      const before = this.db.prepare("SELECT bytes FROM sheets WHERE id = ?").get(id)!.bytes as number;
       this.db
         .prepare("UPDATE sheets SET name = ?, source = ?, revision = revision + 1, changed_at = ? WHERE id = ?")
         .run(name, source, this.#now(), id);
       const sheet = this.get(id)!;
       this.#keepVersion(sheet, by, restored);
+      this.#checkRoom(id, before, by);
       return sheet;
     });
   }

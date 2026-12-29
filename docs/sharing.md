@@ -46,6 +46,13 @@ The server keeps earlier versions of every saved sheet. Anyone who can edit a sh
 - People with only a view link cannot see the history. People who join with the edit link can, including versions from before they joined. To share a sheet without its past, copy the code into a new one.
 - Deleting a sheet deletes its history.
 
+## Limits
+
+- A sheet can hold 100 KB of code. An account can hold 500 sheets, and 50 MB with their history.
+- Changes by invited people count towards the owner of the sheet.
+- In a full account nothing that takes more room is saved. Everything can still be opened and deleted.
+- Nobody can save while the server's disk has less than 500 MB free.
+
 ## Running it
 
 Copy `.env.example` to `.env` and fill it in. Sign-in by email needs a mail account to send from, and sign-in with GitHub needs an OAuth app. Each one is offered only when it is set up.
@@ -65,6 +72,7 @@ npm start
 | `PORT` | `8080` | Port to listen on |
 | `HOST` | `127.0.0.1` | Set to `0.0.0.0` to accept other computers |
 | `DATABASE` | `data/sheets.db` | Where accounts and sheets are kept |
+| `ACCOUNT_MB` | `50` | Room for one account's sheets with their history, in megabytes |
 | `OPERATOR`, `CONTACT` | none | Who runs this copy and an address to write to. Shown to everyone on the privacy page |
 | `MESSAGES_TO` | none | Where the contact form sends messages. Never shown. The form needs `SMTP_URL` too, and is left out without them |
 | `BACKUP_DIR` | `backups` beside the database | Where backups go. Relative paths start at the project folder |

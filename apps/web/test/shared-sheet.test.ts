@@ -9,8 +9,8 @@ afterEach(async () => {
   for (const undo of cleanup.splice(0).reverse()) await undo();
 });
 
-async function serve(port = 0, database = ":memory:") {
-  const world = await startWorld({ database, port });
+async function serve(port = 0, database = ":memory:", accountBytes?: number) {
+  const world = await startWorld({ database, port, accountBytes });
   const { server } = world;
   cleanup.push(() => server.close().catch(() => {}));
   const api = `${world.root}/api/`;
@@ -159,6 +159,20 @@ test("code over the limit is refused here, and saves again once shorter", async 
   ann.type(() => "short");
   await eventually(() => ann.status.kind).toBe("saved");
   expect((await current(sheet.id)).source).toBe("short");
+});
+
+test("in a full account the text stays here, and saves once it fits", async () => {
+  const { api, create, current, owner } = await serve(0, ":memory:", 2000);
+  const sheet = await create("a");
+  const ann = open(api, sheet, owner);
+  await eventually(() => ann.people).toBe(1);
+  ann.type(() => "x".repeat(1500));
+  await eventually(() => ann.status).toEqual({ kind: "refused", message: "Account full. Delete some diagrams" });
+  expect(ann.text.source).toHaveLength(1500);
+  expect((await current(sheet.id)).source).toBe("a");
+  ann.type(() => "b");
+  await eventually(() => ann.status.kind).toBe("saved");
+  expect((await current(sheet.id)).source).toBe("b");
 });
 
 test("four people typing at random end up with the same sheet and lose no line", async () => {

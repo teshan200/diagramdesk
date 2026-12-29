@@ -1,10 +1,16 @@
 import { Worker } from "node:worker_threads";
 
 export const MAX_SOURCE_BYTES = 100 * 1024;
-const MAX_WAITING = 30;
+const MAX_WAITING = 100;
+const MAX_WAITING_EACH = 3;
+/** Large real diagrams stay under 150. */
+const MAX_MEMORY_MB = 256;
+/** The longest rest is this many times the first. */
+const LONGEST_REST = 32;
+const MINUTE = 60_000;
 
 export class RenderError extends Error {
-  readonly reason: "too-large" | "timeout" | "busy" | "engine";
+  readonly reason: "too-large" | "timeout" | "memory" | "resting" | "busy" | "engine";
   constructor(reason: RenderError["reason"], message: string) {
     super(message);
     this.name = "RenderError";
@@ -12,107 +18,188 @@ export class RenderError extends Error {
   }
 }
 
+const tooMuchMemory = () => new RenderError("memory", "This diagram needs too much memory to draw.");
+
 interface Job {
   id: number;
   source: string;
   dark: boolean;
+  who: string | undefined;
   resolve(svg: string): void;
   reject(error: Error): void;
 }
+interface Slot {
+  worker: Worker;
+  ready: boolean;
+  job: Job | null;
+  timer: NodeJS.Timeout | undefined;
+  watch: NodeJS.Timeout | undefined;
+}
+interface Options {
+  timeoutMs?: number;
+  /** How many diagrams can be drawn at the same time. */
+  workers?: number;
+  /** How long someone waits after a drawing that had to be stopped. Doubles each time. */
+  restMs?: number;
+}
 
 /**
- * Renders PlantUML to SVG one diagram at a time in a worker thread. A diagram
- * that runs too long takes its worker down with it, and the next gets a new one.
+ * Renders PlantUML to SVG in worker threads. A diagram that takes too much time
+ * or memory takes its worker down with it, and a new one takes its place.
+ *
+ * With `who` given, people take turns: one drawing at a time each, and a rest
+ * after a drawing that had to be stopped. So nobody can keep the others waiting.
  */
 export class ServerRenderer {
   readonly #timeoutMs: number;
-  #worker: Worker | null = null;
-  #ready = false;
-  /** The first drawing is slow, because the engine and its libraries still have to warm up. */
-  #isWarm = false;
+  readonly #size: number;
+  readonly #restMs: number;
+  #slots: Slot[] = [];
   #queue: Job[] = [];
-  #active: Job | null = null;
-  #timer: NodeJS.Timeout | undefined;
+  /** When each person who is still waiting had their last turn. */
+  #lastTurn = new Map<string | undefined, number>();
+  #resting = new Map<string, { times: number; until: number }>();
   #nextId = 1;
   #closed = false;
 
-  constructor({ timeoutMs = 5000 }: { timeoutMs?: number } = {}) {
+  constructor({ timeoutMs = 5000, workers = 1, restMs = 10_000 }: Options = {}) {
     this.#timeoutMs = timeoutMs;
+    this.#size = workers;
+    this.#restMs = restMs;
   }
 
-  render(source: string, { dark = false }: { dark?: boolean } = {}): Promise<string> {
+  render(source: string, { dark = false, who }: { dark?: boolean; who?: string } = {}): Promise<string> {
     if (this.#closed) return Promise.reject(new RenderError("engine", "The renderer is closed."));
     if (Buffer.byteLength(source) > MAX_SOURCE_BYTES) {
       return Promise.reject(new RenderError("too-large", "Diagrams can be up to 100 KB of text."));
+    }
+    const rest = this.#restOf(who);
+    if (rest) return Promise.reject(rest);
+    if (who !== undefined && this.#queue.filter((job) => job.who === who).length >= MAX_WAITING_EACH) {
+      return Promise.reject(new RenderError("busy", "Your other diagrams are still being drawn. Try again in a moment."));
     }
     if (this.#queue.length >= MAX_WAITING) {
       return Promise.reject(new RenderError("busy", "Too many diagrams are being drawn. Try again in a moment."));
     }
     return new Promise((resolve, reject) => {
-      this.#queue.push({ id: this.#nextId++, source, dark, resolve, reject });
+      this.#queue.push({ id: this.#nextId++, source, dark, who, resolve, reject });
       this.#pump();
     });
   }
 
   async close() {
     this.#closed = true;
-    const jobs = [...(this.#active ? [this.#active] : []), ...this.#queue];
+    const slots = this.#slots;
+    const jobs = [...slots.flatMap(({ job }) => job ?? []), ...this.#queue];
+    this.#slots = [];
     this.#queue = [];
-    await this.#discardWorker();
+    for (const slot of slots) this.#unwatch(slot);
+    await Promise.all(slots.map(({ worker }) => worker.terminate()));
     for (const job of jobs) job.reject(new RenderError("engine", "The renderer is closed."));
   }
 
+  #restOf(who: string | undefined): RenderError | null {
+    const left = who === undefined ? 0 : (this.#resting.get(who)?.until ?? 0) - Date.now();
+    if (left <= 0) return null;
+    return new RenderError(
+      "resting",
+      `Your last diagram was too heavy to draw. Wait ${Math.ceil(left / 1000)} seconds, then try a simpler one.`,
+    );
+  }
+
+  /** Whoever has waited longest since their last turn goes first. */
+  #next(): Job | undefined {
+    const drawing = new Set(this.#slots.flatMap(({ job }) => (job?.who === undefined ? [] : job.who)));
+    let next: Job | undefined;
+    for (const job of this.#queue) {
+      if (job.who !== undefined && drawing.has(job.who)) continue;
+      if (!next || (this.#lastTurn.get(job.who) ?? 0) < (this.#lastTurn.get(next.who) ?? 0)) next = job;
+    }
+    return next;
+  }
+
   #pump() {
-    if (this.#active || !this.#queue.length) return;
-    if (!this.#worker) this.#start();
-    if (!this.#ready) return;
-    const job = this.#queue.shift()!;
-    this.#active = job;
-    const limit = this.#timeoutMs * (this.#isWarm ? 1 : 2);
-    this.#timer = setTimeout(() => {
-      const seconds = limit / 1000;
-      void this.#discardWorker();
-      job.reject(new RenderError("timeout", `This diagram took longer than ${seconds} seconds to draw.`));
-      this.#pump();
-    }, limit);
-    this.#worker!.postMessage({ id: job.id, source: job.source, dark: job.dark });
+    while (this.#queue.length) {
+      while (this.#slots.length < this.#size) this.#start();
+      const slot = this.#slots.find(({ ready, job }) => ready && !job);
+      const job = slot && this.#next();
+      if (!job) return;
+      this.#queue.splice(this.#queue.indexOf(job), 1);
+      this.#lastTurn.set(job.who, job.id);
+      slot.job = job;
+      slot.timer = setTimeout(() => {
+        this.#stop(slot, new RenderError("timeout", `This diagram took longer than ${this.#timeoutMs / 1000} seconds to draw.`));
+      }, this.#timeoutMs);
+      slot.watch = setInterval(() => void this.#checkMemory(slot, job), 100);
+      slot.worker.postMessage({ id: job.id, source: job.source, dark: job.dark });
+    }
+    this.#lastTurn.clear();
   }
 
   #start() {
     const worker = new Worker(new URL("./server-worker.ts", import.meta.url), {
-      resourceLimits: { maxOldGenerationSizeMb: 512 },
+      resourceLimits: { maxOldGenerationSizeMb: MAX_MEMORY_MB },
     });
-    this.#worker = worker;
+    const slot: Slot = { worker, ready: false, job: null, timer: undefined, watch: undefined };
+    this.#slots.push(slot);
     worker.on("message", (message: { ready?: true; id?: number; svg?: string; error?: string }) => {
-      if (worker !== this.#worker) return;
+      if (!this.#slots.includes(slot)) return;
       if (message.ready) {
-        this.#ready = true;
-      } else if (this.#active?.id === message.id) {
-        const job = this.#active!;
-        clearTimeout(this.#timer);
-        this.#active = null;
-        this.#isWarm = true;
+        slot.ready = true;
+      } else if (slot.job?.id === message.id) {
+        const job = slot.job!;
+        this.#unwatch(slot);
+        slot.job = null;
         if (message.svg !== undefined) job.resolve(message.svg);
         else job.reject(new RenderError("engine", message.error ?? "The engine gave no answer."));
       }
       this.#pump();
     });
-    worker.on("error", (error: Error) => {
-      if (worker !== this.#worker) return;
-      const failed = this.#ready ? [this.#active] : this.#queue.splice(0);
-      void this.#discardWorker();
-      for (const job of failed) job?.reject(new RenderError("engine", error.message));
-      this.#pump();
+    worker.on("error", (error: Error & { code?: string }) => {
+      if (!this.#slots.includes(slot)) return;
+      if (slot.job) {
+        const isMemory = error.code === "ERR_WORKER_OUT_OF_MEMORY";
+        this.#stop(slot, isMemory ? tooMuchMemory() : new RenderError("engine", error.message));
+        return;
+      }
+      this.#slots.splice(this.#slots.indexOf(slot), 1);
+      void worker.terminate();
+      // An engine that cannot start will not start for the others either.
+      if (!slot.ready) for (const job of this.#queue.splice(0)) job.reject(new RenderError("engine", error.message));
     });
   }
 
-  async #discardWorker() {
-    const worker = this.#worker;
-    clearTimeout(this.#timer);
-    this.#worker = null;
-    this.#ready = false;
-    this.#isWarm = false;
-    this.#active = null;
-    await worker?.terminate();
+  #unwatch({ timer, watch }: Slot) {
+    clearTimeout(timer);
+    clearInterval(watch);
+  }
+
+  /** Node only limits the heap. The engine keeps long texts outside it, so those are counted here. */
+  async #checkMemory(slot: Slot, job: Job) {
+    const used = await slot.worker.getHeapStatistics().catch(() => null);
+    if (!used || slot.job !== job || !this.#slots.includes(slot)) return;
+    if (used.used_heap_size + used.external_memory > MAX_MEMORY_MB * 1024 * 1024) this.#stop(slot, tooMuchMemory());
+  }
+
+  /** Ends a drawing together with its worker, and gets a new worker ready. */
+  #stop(slot: Slot, error: RenderError) {
+    const job = slot.job!;
+    this.#unwatch(slot);
+    this.#slots.splice(this.#slots.indexOf(slot), 1);
+    void slot.worker.terminate();
+    if (job.who !== undefined) this.#rest(job.who);
+    job.reject(error);
+    this.#start();
+    this.#pump();
+  }
+
+  #rest(who: string) {
+    const now = Date.now();
+    // Ten quiet minutes wipe the slate clean.
+    for (const [name, { until }] of this.#resting) if (until + 10 * MINUTE < now) this.#resting.delete(name);
+    const times = (this.#resting.get(who)?.times ?? 0) + 1;
+    this.#resting.set(who, { times, until: now + this.#restMs * Math.min(2 ** (times - 1), LONGEST_REST) });
+    const refusal = this.#restOf(who)!;
+    this.#queue = this.#queue.filter((job) => job.who !== who || void job.reject(refusal));
   }
 }

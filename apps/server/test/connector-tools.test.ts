@@ -2,8 +2,8 @@ import { describe, expect, test } from "vitest";
 import { allow, PETS, start, use } from "./chat-app.ts";
 
 describe("tools", () => {
-  async function connected(limits = {}) {
-    const world = await start(limits);
+  async function connected(limits = {}, options: Parameters<typeof start>[1] = {}) {
+    const world = await start(limits, options);
     const ann = await world.member("ann@example.org");
     const { client } = await allow(world, ann);
     return { world, ann, client };
@@ -39,6 +39,17 @@ describe("tools", () => {
       const code = /@start\w+\n[\s\S]*?@end\w+/.exec(text)![0];
       expect((await use(client, "check_diagram", { code })).failed, type).toBe(false);
     }
+  });
+
+  test("says so when there is no room, and when a drawing was stopped", async () => {
+    const { client } = await connected({}, { accountBytes: 1000 });
+    const full = await use(client, "create_diagram", { name: "Long", code: `@startuml\n' ${"x".repeat(900)}\nA -> B\n@enduml` });
+    expect(full).toMatchObject({ failed: true });
+    expect(full.text).toBe("Not saved. Account full. Delete some diagrams.");
+    const bomb = '!$a="xxxxxxxxxx"\n!while 1==1\n!$a=$a+$a\n!endwhile\nA -> B';
+    const stopped = await use(client, "create_diagram", { name: "Bomb", code: bomb });
+    expect(stopped.text).toMatch(/^Not saved, because it could not be drawn\.\nThis diagram (needs too much memory|took longer)/);
+    expect((await use(client, "check_diagram", { code: "A -> B" })).text).toMatch(/Wait \d+ seconds/);
   });
 
   test("a diagram is made private, listed, read and changed", async () => {

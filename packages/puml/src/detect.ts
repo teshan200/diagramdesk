@@ -1,4 +1,5 @@
 import { includesAzure, isAzureCall } from "./azure.ts";
+import { directives, LONGEST_LINE, withoutComments } from "./lines.ts";
 
 export const typeNames = {
   sequence: "Sequence",
@@ -22,7 +23,9 @@ export const hasCalls = (type: DiagramType) => type === "c4" || type === "azure"
 /** The name of a type inside a sentence. C4 and Azure are names of their own. */
 export const typeInText = (type: DiagramType) => (hasCalls(type) ? typeNames[type] : typeNames[type].toLowerCase());
 
-const arrow = String.raw`[-.=]+(?:\[[^\]]*\])?(?:left|right|up|down|[lrud])?[-.=]*`;
+// Only one way to read any row of dashes, or a long row would take ages.
+const turn = "(?:left|right|up|down|[lrud])";
+const arrow = String.raw`(?<![-.=])[-.=]+(?:\[[^\]]*\]${turn}?[-.=]*|${turn}[-.=]*)?`;
 
 // Checked in order: the first rule with a matching line wins. Rules that rest
 // on a distinctive keyword come before rules that rest on arrow shape.
@@ -35,18 +38,17 @@ const rules: [DiagramType, RegExp][] = [
   ["component", /^(component|node|cloud|artifact|package|frame|storage|\[[^\]*]+\])/i],
   ["sequence", /^(participant|activate|deactivate|autonumber|alt|loop|opt|return)\b/i],
   ["class", new RegExp(String.raw`(<\||\*|\bo)${arrow}|${arrow}(\|>|\*|o\s)`)],
-  ["sequence", /<?<?-+(\[[^\]]*\])?-*>?>/],
+  ["sequence", /(?<!-)-+(?:\[[^\]]*\]-*)?>/],
 ];
 
 export function detectType(source: string): DiagramType {
-  const start = /^\s*@start(\w+)/m.exec(source)?.[1]?.toLowerCase();
+  const start = /^[ \t]*@start(\w+)/m.exec(source)?.[1]?.toLowerCase();
   if (start === "mindmap") return "mindmap";
   if (start && start !== "uml") return "other";
-  if (/^\s*!include(?:url)?\s.*\bC4(?:_\w+)?(?:\.puml|>)\s*$/im.test(source)) return "c4";
-  const lines = source
-    .replace(/\/'[\s\S]*?'\//g, "")
+  if (directives(source).some((line) => /^\s*!include(?:url)?\s.*\bC4(?:_\w+)?(?:\.puml|>)\s*$/i.test(line))) return "c4";
+  const lines = withoutComments(source)
     .split(/\r?\n/)
-    .map((line) => line.trim())
+    .map((line) => line.trim().slice(0, LONGEST_LINE))
     .filter((line) => line && !/^['@!]/.test(line));
   // The icons can also decorate another kind of diagram, which then stays what it is.
   const azure = includesAzure(source);
