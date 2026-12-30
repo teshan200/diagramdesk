@@ -90,7 +90,7 @@ export function readSettings(env: NodeJS.ProcessEnv) {
   if (!GITHUB_CLIENT_ID && !GITHUB_CLIENT_SECRET) warnings.push("GitHub sign-in is off, because GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET are not set.");
   if (storage?.keepDays === 0) warnings.push("Backups are off, because BACKUP_DAYS is 0.");
   if (!CONTACT) warnings.push("The privacy page cannot say who to ask, because CONTACT is not set.");
-  if (!MESSAGES_TO || !SMTP_URL) warnings.push("The contact form is off. It needs MESSAGES_TO and SMTP_URL.");
+  if (!MESSAGES_TO || !SMTP_URL) warnings.push("The contact form is off, so nobody can report a diagram. It needs MESSAGES_TO and SMTP_URL.");
 
   if (problems.length || !storage || !accountBytes) return { problems };
   return {

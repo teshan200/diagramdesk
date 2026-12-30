@@ -85,6 +85,24 @@ Put it behind a proxy with HTTPS before other people use it, and make sure nobod
 
 Run only one process per database, since live updates are passed on in memory. Keep the `auth-secret` file beside the database private, and back it up with the database.
 
+## Reports and blocking
+
+Anyone who can open a shared diagram can report it. Reports arrive as mail at `MESSAGES_TO`, with the link and the command that takes the diagram down. These commands work while the server is running, and people who have the diagram open lose it within a second:
+
+```sh
+npm run moderate                                  # list all commands
+npm run moderate -- find <link>                   # who owns it, and how it is shared
+npm run moderate -- hide <link> "why"             # its owner keeps it, but cannot share it
+npm run moderate -- block someone@example.com "why"
+npm run moderate -- log                           # what was done, when and why
+```
+
+`allow` undoes `hide`, and `unblock` undoes `block`. `delete` for a diagram and `remove` for an account cannot be undone, so they ask for the word `yes`. A blocked account is signed out, its apps are disconnected, and nobody can open what it shared. Every use is noted, also when you only look something up. Notes are deleted after a year.
+
+What someone already has open stays on their screen until they close or reload it, and copies they made are theirs. A blocked person can sign up again with another address.
+
+`/terms/` says what is not allowed. It is a starting point and not legal advice. Have someone who knows the law where you are read it before you open your copy to the public.
+
 ## Backups
 
 The server copies its database once a day, while people keep working, and checks each copy. Set `BACKUP_DIR` to another disk, or copy the folder to another computer, because a backup on the same disk is lost with it. Backups hold everything the database does, along with `auth-secret`, so keep them private.
@@ -95,7 +113,7 @@ npm run restore                             # list them
 npm run restore -- sheets-2026-12-28.db     # put one back
 ```
 
-Stop the server before restoring. The database being replaced is kept among the backups. Restoring also brings back accounts and diagrams that were deleted since, and access that was taken away, so repeat those if their owners asked for them.
+Stop the server before restoring. The database being replaced is kept among the backups. Restoring also brings back accounts and diagrams that were deleted since, and access that was taken away, so repeat those if their owners asked for them. Diagrams taken down and accounts blocked since then are shared again too, so repeat those as well.
 
 ## Privacy page
 

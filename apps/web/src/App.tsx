@@ -1,6 +1,6 @@
 import { addPart, azureInsert, azureServices, detectType, diffLines, fullName, insertLines, insertsFor, starters, typeInText, typeNames, type Insert } from "@diagramdesk/puml";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { BASE, hasServer, saveToAccount, signInAndReturn, whoAmI, type Account, type OpenedSheet } from "./api.ts";
+import { BASE, hasServer, reportLink, saveToAccount, signInAndReturn, whoAmI, type Account, type OpenedSheet } from "./api.ts";
 import { ClashDialog } from "./ClashDialog.tsx";
 import { CommandMenu, isShortcut, SHORTCUT } from "./CommandMenu.tsx";
 import type { Command } from "./commands.ts";
@@ -157,6 +157,7 @@ export function App({ opened }: { opened: OpenedSheet | null }) {
   const fail = (error: Error) => setProblem({ line: null, message: error.message });
   const goToAccount = () => location.assign(`${BASE}account/`);
   const saveOrSignIn = () => (account ? void save().catch(fail) : signIn());
+  const canReport = shared !== null && shared.access.role !== "owner" && sharing.status.kind !== "ended";
   const canShare = hasServer && sharing.status.kind !== "ended";
   const canSave = hasServer && !shared;
   const hasHistory = Boolean(shared) && !viewOnly;
@@ -215,6 +216,7 @@ export function App({ opened }: { opened: OpenedSheet | null }) {
       canSave && { label: "Save to my account", detail: account ? undefined : "Sign in first", also: "keep store", run: saveOrSignIn },
       canShare && { label: "Share", detail: "Links to view or edit", also: "invite people send", run: () => sharePanel.current!.open() },
       hasHistory && { label: "History", detail: "Compare and restore versions", also: "earlier previous", run: () => setHistoryOpen(true) },
+      canReport && { label: "Report this diagram", also: "abuse complain", run: () => location.assign(reportLink(shared!.sheet.id)) },
       viewOnly && { label: "Make a copy", detail: "To edit yourself", run: makeCopy },
       !viewOnly && { label: "Rename the drawing", detail: name || "Untitled", also: "name title", run: () => (nameField.current!.focus(), nameField.current!.select()) },
       { label: "Fit the drawing", also: "zoom all view", run: () => sheet.current!.fit() },
@@ -383,6 +385,7 @@ export function App({ opened }: { opened: OpenedSheet | null }) {
                     note: shared.note,
                     onSignIn: shared.canSignIn ? signIn : undefined,
                     onHistory: viewOnly ? undefined : () => setHistoryOpen(true),
+                    reportLink: canReport && !shared.access.role ? reportLink(shared.sheet.id) : undefined,
                   }
                 : undefined
             }

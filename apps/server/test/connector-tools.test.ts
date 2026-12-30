@@ -37,7 +37,8 @@ describe("tools", () => {
     for (const type of ["sequence", "class", "state", "activity", "component", "usecase", "er", "c4", "azure", "mindmap"]) {
       const { text } = await use(client, "get_syntax_guide", { type });
       const code = /@start\w+\n[\s\S]*?@end\w+/.exec(text)![0];
-      expect((await use(client, "check_diagram", { code })).failed, type).toBe(false);
+      const { failed, text: answer } = await use(client, "check_diagram", { code });
+      expect(failed, `${type}: ${answer}`).toBe(false);
     }
   });
 
@@ -48,7 +49,7 @@ describe("tools", () => {
     expect(full.text).toBe("Not saved. Account full. Delete some diagrams.");
     const bomb = '!$a="xxxxxxxxxx"\n!while 1==1\n!$a=$a+$a\n!endwhile\nA -> B';
     const stopped = await use(client, "create_diagram", { name: "Bomb", code: bomb });
-    expect(stopped.text).toMatch(/^Not saved, because it could not be drawn\.\nThis diagram (needs too much memory|took longer)/);
+    expect(stopped.text).toMatch(/^Not saved, because it could not be drawn\.\nThis diagram (needs too much memory|took too long)/);
     expect((await use(client, "check_diagram", { code: "A -> B" })).text).toMatch(/Wait \d+ seconds/);
   });
 

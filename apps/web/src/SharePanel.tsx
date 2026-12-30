@@ -1,5 +1,5 @@
 import { useCallback, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
-import { editLink, setLinks, viewLink, type Access, type OpenedSheet } from "./api.ts";
+import { BASE, editLink, setLinks, viewLink, type Access, type OpenedSheet } from "./api.ts";
 import { LinkField } from "./LinkField.tsx";
 import { useDismiss } from "./useDismiss.ts";
 
@@ -83,6 +83,16 @@ export function SharePanel({ ref, shared, signedIn, onSignIn, onSave, onAccess }
         <>
           {access.public ? view : <p>This sheet is shared with invited people only.</p>}
           <p className="fine">Only its owner can change who it is shared with.</p>
+        </>
+      );
+    }
+    if (access.takenDown) {
+      return (
+        <>
+          <p>Whoever runs this site has taken this sheet down, so it cannot be shared. You can still open and edit it.</p>
+          <p className="fine">
+            The <a href={`${BASE}terms/`}>terms</a> say why this happens and how to ask about it.
+          </p>
         </>
       );
     }

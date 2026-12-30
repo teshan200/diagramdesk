@@ -11,6 +11,8 @@ export interface Access {
   role: "owner" | "editor" | null;
   public: boolean;
   editKey: string | null;
+  /** Whoever runs the site has stopped it from being shared. Only its owner is told. */
+  takenDown?: boolean;
 }
 export interface OpenedSheet {
   sheet: SheetState;
@@ -46,6 +48,9 @@ export class ApiError extends Error {
 
 export const viewLink = (id: string) => `${location.origin}${BASE}s/${id}`;
 export const editLink = (id: string, key: string) => `${viewLink(id)}#${key}`;
+
+/** Where to report a shared diagram. */
+export const reportLink = (id: string) => `${BASE}about/?report=${id}`;
 
 export async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
   let response: Response;

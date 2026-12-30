@@ -27,6 +27,7 @@ export interface AuthOptions {
   blockedDomains?: string[];
   limited: boolean;
   onUserDeleted(id: string): void;
+  isBlocked(user: string): boolean;
   /** Reads how an app describes itself, from the address that is its id. Replaced in tests. */
   fetchAppDetails?: CimdOptions["fetchClientMetadataResource"];
 }
@@ -47,7 +48,21 @@ const SCOPE = "diagrams";
 const MINUTES = 60;
 /** Sign-ups that were never confirmed are deleted after this. */
 const UNCONFIRMED_DAYS = 7;
+const BLOCKED = "This account is blocked.";
 const THROWAWAY = "Temporary email addresses cannot be used here. Use one you will keep.";
+
+/** Takes away everything an app was given, or everything all apps were given. */
+function disconnectApps(db: DatabaseSync, user: string, client: string | null) {
+  for (const table of ["oauthAccessToken", "oauthRefreshToken", "oauthConsent"]) {
+    db.prepare(`DELETE FROM "${table}" WHERE "userId" = ?1 AND (?2 IS NULL OR "clientId" = ?2)`).run(user, client);
+  }
+}
+
+/** Ends every session of an account, and what its connected apps may do. */
+export function signOutEverywhere(db: DatabaseSync, user: string) {
+  db.prepare(`DELETE FROM "session" WHERE "userId" = ?`).run(user);
+  disconnectApps(db, user, null);
+}
 
 /** Marks a browser that has been in an account. See Guesses. */
 const KNOWN_BROWSER = "diagramdesk.known_browser";
@@ -62,15 +77,10 @@ const QUIET_TIME = 250;
 const LAST_MAIL = 10_000;
 
 export async function createAuth(given: AuthOptions) {
-  const { db, url, secret, sendMail, github, blockedDomains, limited, onUserDeleted } = given;
+  const { db, url, secret, sendMail, github, blockedDomains, limited, onUserDeleted, isBlocked } = given;
   const resource = `${url}/mcp`;
 
-  /** Takes away everything an app was given, or everything all apps were given. */
-  const disconnect = (user: string, client: string | null) => {
-    for (const table of ["oauthAccessToken", "oauthRefreshToken", "oauthConsent"]) {
-      db.prepare(`DELETE FROM "${table}" WHERE "userId" = ?1 AND (?2 IS NULL OR "clientId" = ?2)`).run(user, client);
-    }
-  };
+  const disconnect = (user: string, client: string | null) => disconnectApps(db, user, client);
 
   // Mail is sent after the answer, or the wait for it would show who has an account.
   const mailing = new Set<Promise<unknown>>();
@@ -186,7 +196,18 @@ export async function createAuth(given: AuthOptions) {
     // The library keeps more than this site uses. What is never stored cannot leak.
     databaseHooks: {
       user: { create: { before: async (user) => ({ data: { ...user, name: "", image: null } }) } },
-      session: { create: { before: async (session) => ({ data: { ...session, ipAddress: null, userAgent: null } }) } },
+      session: {
+        create: {
+          before: async (session, context) => {
+            if (isBlocked(session.userId)) {
+              // Coming back from GitHub or a mail link, people need a page and not an error in code.
+              if (context?.request?.method === "GET") throw context.redirect(`${url}/account/?error=blocked`);
+              throw new APIError("FORBIDDEN", { code: "BLOCKED", message: BLOCKED });
+            }
+            return { data: { ...session, ipAddress: null, userAgent: null } };
+          },
+        },
+      },
       account: {
         create: {
           before: async (account) => ({ data: { ...account, accessToken: null, refreshToken: null, idToken: null, scope: null } }),
@@ -286,7 +307,7 @@ export async function createAuth(given: AuthOptions) {
         async (request, { sub, azp, iat }) => {
           const [user, client] = [String(sub), String(azp)];
           // A token lasts an hour, but taking the permission away has to work at once.
-          const allowed = consentTo.get(user, client);
+          const allowed = !isBlocked(user) && consentTo.get(user, client);
           if (!allowed || (iat ?? 0) < Math.floor(Date.parse(String(allowed.createdAt)) / 1000)) {
             return Response.json(
               { jsonrpc: "2.0", error: { code: -32000, message: "This app is no longer connected." }, id: null },
@@ -331,7 +352,8 @@ export async function createAuth(given: AuthOptions) {
     finishMail: () => Promise.race([Promise.all(mailing), sleep(LAST_MAIL, undefined, { ref: false })]),
     /** The id of whoever sent this request, or null. */
     async userId(headers: Headers): Promise<string | null> {
-      return (await auth.api.getSession({ headers }))?.user.id ?? null;
+      const user = (await auth.api.getSession({ headers }))?.user.id;
+      return user && !isBlocked(user) ? user : null;
     },
     ways: { email: Boolean(sendMail), github: Boolean(github) },
   };

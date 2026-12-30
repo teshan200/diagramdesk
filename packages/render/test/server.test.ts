@@ -1,4 +1,5 @@
-import { afterAll, describe, expect, test } from "vitest";
+import { Worker } from "node:worker_threads";
+import { afterAll, describe, expect, test, vi } from "vitest";
 import { addPart, findProblem, insertLines, insertsFor, starters } from "../../puml/src/index.ts";
 import { MAX_SOURCE_BYTES, ServerRenderer } from "../src/server.ts";
 
@@ -58,6 +59,22 @@ describe("limits", () => {
   });
   test("refuses very large input", async () => {
     await expect(renderer.render("x".repeat(MAX_SOURCE_BYTES + 1))).rejects.toMatchObject({ reason: "too-large" });
+  });
+  test("a busy computer does not make an honest drawing fail", async () => {
+    const busy = new ServerRenderer({ timeoutMs: 400 });
+    try {
+      await busy.render(uml("class Warm"));
+      // Stands in for a crowded processor: 0.8 seconds pass, with almost no work done.
+      const post = Worker.prototype.postMessage;
+      const late = vi.spyOn(Worker.prototype, "postMessage").mockImplementation(function (this: Worker, message: unknown) {
+        setTimeout(() => post.call(this, message), 800);
+      });
+      const drawn = busy.render(uml("class Fine"));
+      late.mockRestore();
+      expect(linked(await drawn)).toEqual({ Fine: 1 });
+    } finally {
+      await busy.close();
+    }
   });
   test("stops a slow drawing and still draws the next one", async () => {
     const impatient = new ServerRenderer({ timeoutMs: 2500 });

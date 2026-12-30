@@ -18,6 +18,7 @@
     "start": "npm start -w @diagramdesk/server",
     "backup": "npm run -s backup -w @diagramdesk/server",
     "restore": "npm run -s restore -w @diagramdesk/server --",
+    "moderate": "npm run -s moderate -w @diagramdesk/server --",
     "samples": "node scripts/samples.ts",
     "publish-site": "node scripts/publish.ts",
     "lint": "oxlint --deny-warnings",

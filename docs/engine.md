@@ -4,7 +4,7 @@
 `packages/render/src/mini-dom.ts` supplies just that part, so the same engine runs in two places:
 
 - **Browser:** in a Web Worker, so typing stays smooth and a stuck drawing can be stopped.
-- **Node:** in a worker thread, with a time limit, a memory limit and a 100 KB input limit. The connector draws two diagrams at once and lets accounts take turns. After a diagram that had to be stopped, its account waits 10 seconds, and longer each time. Script loading and `fetch` are refused.
+- **Node:** in a worker thread, with a limit on processor time, a memory limit and a 100 KB input limit. The connector draws two diagrams at once and lets accounts take turns. After a diagram that had to be stopped, its account waits 10 seconds, and longer each time. Script loading and `fetch` are refused.
 
 `viz-global.js` must load before `document` is defined. If a `document` exists, it looks for its own script tag and fails.
 

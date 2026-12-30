@@ -10,7 +10,8 @@
   "scripts": {
     "start": "node --env-file-if-exists=../../.env src/main.ts",
     "backup": "node --env-file-if-exists=../../.env src/backup-cli.ts backup",
-    "restore": "node --env-file-if-exists=../../.env src/backup-cli.ts restore"
+    "restore": "node --env-file-if-exists=../../.env src/backup-cli.ts restore",
+    "moderate": "node --env-file-if-exists=../../.env src/moderate-cli.ts"
   },
   "dependencies": {
     "@better-auth/cimd": "~1.7.32",

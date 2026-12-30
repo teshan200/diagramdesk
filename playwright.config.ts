@@ -4,7 +4,8 @@ export default defineConfig({
   testDir: "tests",
   fullyParallel: true,
   workers: 4,
-  timeout: 20_000,
+  // Some tests open three browsers, which takes a slow computer a while. Each check in them keeps its own short limit.
+  timeout: 45_000,
   use: {
     baseURL: "http://localhost:4173",
     // Windows ships with Edge, so local runs need no separate browser download.

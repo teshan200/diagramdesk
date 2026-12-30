@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { BASE, hasServer, send } from "./api.ts";
 
 /** Change this together with the text below. */
-const CHANGED = "28 December 2026";
+const CHANGED = "30 December 2026";
 const ISSUES = "https://github.com/teshan200/diagramdesk/issues";
 
 interface About {
@@ -87,7 +87,7 @@ function WithServer({ about, ways }: { about: About; ways: Ways }) {
         </p>
         {form && (
           <p>
-            What you write in the <a href={`${BASE}about/`}>contact form</a>, with your name and email address if you give them,
+            What you write in the <a href={`${BASE}about/`}>contact form</a> or a report, with your name and email address if you give them,
             is sent as an email to whoever runs this site. It passes through a mail service and is not saved here.
           </p>
         )}
@@ -117,6 +117,10 @@ function WithServer({ about, ways }: { about: About; ways: Ways }) {
             What you save, with earlier versions, their times and who made them. Kept until you delete the diagram.
           </Kept>
           <Kept what="Connected apps">The name of each app you allow, and when. Kept until you disconnect it.</Kept>
+          <Kept what="Takedowns and blocks">
+            If whoever runs this site looks up, takes down or deletes a diagram of yours, or blocks your account, a note of what was
+            done, when and why. Kept for a year.
+          </Kept>
         </dl>
         {ways.email && <p>A new account whose email address is not confirmed is deleted after about a week.</p>}
       </section>
@@ -130,6 +134,10 @@ function WithServer({ about, ways }: { about: About; ways: Ways }) {
           <li>
             If you connect Claude or ChatGPT, the diagrams it opens go to Anthropic or OpenAI. Their own privacy terms apply
             there.
+          </li>
+          <li>
+            Anyone who can open a diagram can report it. Whoever runs this site may then look at it, and take it down if it breaks
+            the <a href={`${BASE}terms/`}>terms</a>.
           </li>
           <li>Diagrams are not encrypted on the server, so whoever runs it could read them. Do not put passwords in a diagram.</li>
         </ul>
@@ -150,6 +158,7 @@ function WithServer({ about, ways }: { about: About; ways: Ways }) {
           Changes you made to other people's diagrams stay in them, no longer connected to you. Copies that others made of your
           diagrams stay with them.
         </p>
+        <p>A blocked account cannot sign in to do this. Ask whoever runs this site to delete it.</p>
       </section>
     </>
   );

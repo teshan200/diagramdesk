@@ -5,6 +5,8 @@ const MAX_WAITING = 100;
 const MAX_WAITING_EACH = 3;
 /** Large real diagrams stay under 150. */
 const MAX_MEMORY_MB = 256;
+/** On a busy computer a drawing may take this many times its limit by the clock. */
+const BUSY = 3;
 /** The longest rest is this many times the first. */
 const LONGEST_REST = 32;
 const MINUTE = 60_000;
@@ -18,7 +20,17 @@ export class RenderError extends Error {
   }
 }
 
+const tooSlow = () => new RenderError("timeout", "This diagram took too long to draw.");
 const tooMuchMemory = () => new RenderError("memory", "This diagram needs too much memory to draw.");
+
+/** Milliseconds of work a worker has done so far. Node can tell since 24.6; before that, the clock has to do. */
+function processorTime(worker: Worker): Promise<number> | null {
+  if (typeof worker.cpuUsage !== "function") return null;
+  return worker.cpuUsage().then(
+    ({ user, system }) => (user + system) / 1000,
+    () => 0,
+  );
+}
 
 interface Job {
   id: number;
@@ -36,6 +48,7 @@ interface Slot {
   watch: NodeJS.Timeout | undefined;
 }
 interface Options {
+  /** Time the processor may spend on one drawing. Waiting for a busy computer does not count. */
   timeoutMs?: number;
   /** How many diagrams can be drawn at the same time. */
   workers?: number;
@@ -127,10 +140,12 @@ export class ServerRenderer {
       this.#queue.splice(this.#queue.indexOf(job), 1);
       this.#lastTurn.set(job.who, job.id);
       slot.job = job;
-      slot.timer = setTimeout(() => {
-        this.#stop(slot, new RenderError("timeout", `This diagram took longer than ${this.#timeoutMs / 1000} seconds to draw.`));
-      }, this.#timeoutMs);
-      slot.watch = setInterval(() => void this.#checkMemory(slot, job), 100);
+      const spent = processorTime(slot.worker);
+      slot.timer = setTimeout(() => this.#stop(slot, tooSlow()), this.#timeoutMs * (spent ? BUSY : 1));
+      slot.watch = setInterval(() => {
+        void this.#checkMemory(slot, job);
+        if (spent) void this.#checkTime(slot, job, spent);
+      }, 100);
       slot.worker.postMessage({ id: job.id, source: job.source, dark: job.dark });
     }
     this.#lastTurn.clear();
@@ -179,6 +194,11 @@ export class ServerRenderer {
     const used = await slot.worker.getHeapStatistics().catch(() => null);
     if (!used || slot.job !== job || !this.#slots.includes(slot)) return;
     if (used.used_heap_size + used.external_memory > MAX_MEMORY_MB * 1024 * 1024) this.#stop(slot, tooMuchMemory());
+  }
+
+  async #checkTime(slot: Slot, job: Job, before: Promise<number>) {
+    const used = (await processorTime(slot.worker)!) - (await before);
+    if (used > this.#timeoutMs && slot.job === job && this.#slots.includes(slot)) this.#stop(slot, tooSlow());
   }
 
   /** Ends a drawing together with its worker, and gets a new worker ready. */

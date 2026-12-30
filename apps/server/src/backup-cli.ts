@@ -13,7 +13,7 @@ try {
     const replaced = restoreBackup(database, folder, name);
     console.log(`Restored ${name}.`);
     if (replaced) console.log(`The database it replaced is kept as ${replaced}.`);
-    console.log("Accounts and diagrams deleted since that backup are back. Delete them again if their owners asked for it.");
+    console.log("Accounts and diagrams deleted since that backup are back. Delete them again if their owners asked for it, and repeat what was taken down or blocked since.");
   } else {
     const names = listBackups(folder);
     console.log(names.length ? `Backups in ${folder}, newest first:\n${names.join("\n")}` : `No backups in ${folder}`);

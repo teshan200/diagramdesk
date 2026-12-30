@@ -19,9 +19,10 @@ test.each([
   ["a long C4 address", `${site}C4-PlantUML/${fill("C4_")}`],
   ["a long Azure address", `${site}Azure-PlantUML/${fill("dist/")}`],
 ])("%s cannot keep the server busy", (_, source) => {
-  const start = performance.now();
+  // Work done, not time passed, so that a busy computer does not fail this.
+  const start = process.cpuUsage();
   detectType(source);
   useShippedLibraries(source);
   // Milliseconds in practice. The slow patterns these replaced took from seconds to minutes.
-  expect(performance.now() - start).toBeLessThan(1000);
+  expect(process.cpuUsage(start).user / 1000).toBeLessThan(1000);
 });

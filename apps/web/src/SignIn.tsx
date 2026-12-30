@@ -17,6 +17,8 @@ const buttons: Record<Step, string> = {
   reset: "Save password",
 };
 
+const BLOCKED = "This account is blocked. The terms, linked below, say why this happens and how to ask about it.";
+
 function explain(code: string): string {
   switch (code.toLowerCase()) {
     case "throwaway_email":
@@ -26,6 +28,8 @@ function explain(code: string): string {
     case "token_expired":
     case "invalid_token":
       return "This link has expired or was already used. Ask for a new one below.";
+    case "blocked":
+      return BLOCKED;
     case "access_denied":
       return "GitHub sign-in was cancelled.";
     default:
@@ -90,6 +94,8 @@ export function SignIn({ forApp, token, error }: { forApp: boolean; token: strin
         setSent(`Confirm your address first. We sent a new link to ${email}.`);
       } else if (failure.code === "INVALID_EMAIL_OR_PASSWORD") {
         setProblem("That email and password do not match an account.");
+      } else if (failure.code === "BLOCKED") {
+        setProblem(BLOCKED);
       } else if (failure.code === "TOO_MANY_GUESSES") {
         setProblem("Too many wrong passwords for this account. Try again in 15 minutes, or choose a new password with the link below.");
       } else if (failure.code === "INVALID_TOKEN") {
@@ -184,9 +190,9 @@ export function SignIn({ forApp, token, error }: { forApp: boolean; token: strin
           </p>
         )}
       </div>
-      {step === "sign-up" && (
+      {entering && (
         <p>
-          <a href={`${BASE}privacy/`}>What is kept about you</a>
+          The <a href={`${BASE}terms/`}>terms</a> apply when you use an account. <a href={`${BASE}privacy/`}>What is kept about you</a>
         </p>
       )}
       <p className="switch">

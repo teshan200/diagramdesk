@@ -7,6 +7,7 @@ import { ADDRESS_HEADER, type Auth } from "./auth.ts";
 import { createConnector } from "./connector.ts";
 import { RateLimit } from "./limits.ts";
 import type { Mail, SendMail } from "./mail.ts";
+import { again } from "./moderate.ts";
 import { MAX_SHEETS, StoreFull, type Access, type Role, type SharedSheet, type SheetStore } from "./store.ts";
 import { visitors } from "./visitors.ts";
 
@@ -15,6 +16,8 @@ const MAX_NAME = 80;
 const MAX_WATCHERS = 100;
 const HEARTBEAT = 25_000;
 const HOUR = 60 * 60 * 1000;
+/** How soon people lose a diagram that the owner's commands took down. */
+const OUTSIDE_CHECK = 1000;
 const MAX_MESSAGE = 5000;
 /** Messages from everyone together, per hour, so nobody can flood the inbox from many addresses. */
 const MAX_MESSAGES = 60;
@@ -95,13 +98,23 @@ export function createApp({ store, auth, url, outbox, about, messages, site, vie
   const recheck = (id: string) => {
     for (const watcher of watchers.get(id) ?? []) {
       const access = store.access(id, watcher.user);
-      if (!access || (!access.role && !access.public)) {
+      if (!access) watcher.hear(DELETED);
+      else if (!access.role && !access.public) {
         watcher.hear({ event: "removed", message: "This sheet is no longer shared with you." });
       } else if (access.role !== watcher.role) {
         watcher.hear({ event: "removed", message: "You can no longer edit this sheet." });
       }
     }
   };
+  let outside = store.outsideChanges();
+  const outsideCheck = setInterval(() => {
+    if (!watchers.size) return;
+    const now = store.outsideChanges();
+    if (now === outside) return;
+    outside = now;
+    for (const id of watchers.keys()) recheck(id);
+  }, OUTSIDE_CHECK);
+  outsideCheck.unref();
   const visitor = visitors(proxies);
   const addressOf = (c: Context) => visitor(getConnInfo(c).remote.address, c.req.header("x-forwarded-for"));
   const fail = (c: Context, status: 400 | 401 | 403 | 404 | 413 | 429, error: string) => c.json({ error }, status);
@@ -175,12 +188,19 @@ export function createApp({ store, auth, url, outbox, about, messages, site, vie
       const text = (key: string) => (typeof body[key] === "string" ? (body[key] as string).trim() : "");
       const message = text("message").replace(/\r\n?/g, "\n");
       const email = text("email");
+      const reported = text("diagram");
       const name = text("name").replace(/\p{Cc}/gu, " ").slice(0, MAX_NAME);
       if (!message) return fail(c, 400, "Write a message first.");
       if (message.length > MAX_MESSAGE) return fail(c, 400, `A message can hold up to ${MAX_MESSAGE} characters.`);
       // Strict, because this goes into a mail header.
       if (email && (email.length > 254 || !/^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[^\s@<>()[\]\\,;:"]+$/.test(email))) {
         return fail(c, 400, "This email address does not look right.");
+      }
+      if (reported) {
+        // The same answer as for opening it, so reports cannot be used to look for private diagrams.
+        const access = store.access(reported, await userOf(c));
+        if (!access) return notFound(c);
+        if (!access.role && !access.public) return fail(c, 403, "This sheet is private now, so there is nothing to report.");
       }
       if (!messagesFrom.allow(addressOf(c)) || !messagesInAll.allow("everyone")) {
         c.header("Retry-After", "3600");
@@ -189,8 +209,8 @@ export function createApp({ store, auth, url, outbox, about, messages, site, vie
       try {
         await messages.send({
           to: messages.to,
-          subject: "Message from the Diagram Desk contact page",
-          text: `${message}\n\n--\nName: ${name || "not given"}\nEmail: ${email || "not given, so no answer is expected"}\nSent from ${url}/about/`,
+          subject: reported ? "Report of a diagram on Diagram Desk" : "Message from the Diagram Desk contact page",
+          text: `${reported ? `Someone reported this diagram: ${url}/s/${reported}\nTo take it down: ${again("hide", reported)}\n\n` : ""}${message}\n\n--\nName: ${name || "not given"}\nEmail: ${email || "not given, so no answer is expected"}\nSent from ${url}/about/`,
           ...(email && { replyTo: email }),
         });
       } catch (error) {
@@ -352,6 +372,10 @@ export function createApp({ store, auth, url, outbox, about, messages, site, vie
     if (typeof body?.public !== "boolean" && typeof body?.edit !== "boolean") {
       return fail(c, 400, "Send public or edit, as true or false.");
     }
+    if ((body.public || body.edit) && store.isTakenDown(id)) {
+      const access = store.access(id, await userOf(c));
+      if (access?.role === "owner") return fail(c, 403, "This sheet was taken down and cannot be shared.");
+    }
     return asOwner(c, id, () => {
       if (typeof body.public === "boolean") store.setPublic(id, body.public);
       if (typeof body.edit === "boolean") store.setEditLink(id, body.edit);
@@ -467,6 +491,9 @@ export function createApp({ store, auth, url, outbox, about, messages, site, vie
     app,
     /** Tells anyone watching these sheets that they are gone. */
     announceDeleted: (ids: string[]) => ids.forEach((id) => tell(id, DELETED)),
-    close: () => connector.close(),
+    close: () => {
+      clearInterval(outsideCheck);
+      return connector.close();
+    },
   };
 }

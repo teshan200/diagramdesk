@@ -19,6 +19,8 @@ export interface Access {
   public: boolean;
   /** The secret part of the edit link. Only the owner gets to see it. */
   editKey: string | null;
+  /** Taken down by whoever runs the site, so it cannot be shared. Only told to the owner. */
+  takenDown: boolean;
 }
 
 export interface ListedSheet {
@@ -29,6 +31,15 @@ export interface ListedSheet {
   role: "owner" | "editor";
   public: boolean;
   hasEditLink: boolean;
+}
+
+/** Something whoever runs the site did to a diagram or an account. */
+export interface Note {
+  at: number;
+  action: string;
+  /** The id of a diagram or an account. */
+  about: string;
+  reason: string;
 }
 
 /** Who made a change, and the connected app they made it through, if any. */
@@ -72,6 +83,8 @@ export const MAX_SHEETS = 500;
 export const ACCOUNT_BYTES = 50 * 1024 * 1024;
 const MAX_EDITORS = 100;
 
+/** Notes about what whoever runs the site did are kept this long. The privacy page says so. */
+const NOTE_DAYS = 365;
 const MINUTE = 60_000;
 /** Typing saves twice a second, so one stretch of work by one person is one version. */
 const PAUSE = 5 * MINUTE;
@@ -133,6 +146,16 @@ export class SheetStore {
         started_at INTEGER NOT NULL,
         saved_at INTEGER NOT NULL,
         PRIMARY KEY (sheet_id, number)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS taken_down (
+        sheet_id TEXT PRIMARY KEY REFERENCES sheets (id) ON DELETE CASCADE
+      ) STRICT, WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS blocked (user_id TEXT PRIMARY KEY) STRICT, WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS notes (
+        at INTEGER NOT NULL,
+        action TEXT NOT NULL,
+        about TEXT NOT NULL,
+        reason TEXT NOT NULL
       ) STRICT;
     `);
     if (isOld) {
@@ -224,17 +247,19 @@ export class SheetStore {
     return row ? ({ ...row } as unknown as SharedSheet) : null;
   }
 
-  /** Null when there is no such sheet. */
+  /** Null when there is no such sheet. Blocked accounts reach nothing, and nobody reaches theirs. */
   access(id: string, user: string | null): Access | null {
     const row = this.db.prepare("SELECT owner_id, public, edit_key FROM sheets WHERE id = ?").get(id);
     if (!row) return null;
+    if (row.owner_id !== null && this.isBlocked(row.owner_id as string)) return { role: null, public: false, editKey: null, takenDown: false };
     const isPublic = row.public === 1;
     if (user !== null && row.owner_id === user) {
-      return { role: "owner", public: isPublic, editKey: row.edit_key as string | null };
+      return { role: "owner", public: isPublic, editKey: row.edit_key as string | null, takenDown: this.isTakenDown(id) };
     }
+    if (user !== null && this.isBlocked(user)) user = null;
     const invited =
       user !== null && this.db.prepare("SELECT 1 FROM editors WHERE sheet_id = ? AND user_id = ?").get(id, user);
-    return { role: invited ? "editor" : null, public: isPublic, editKey: null };
+    return { role: invited ? "editor" : null, public: isPublic, editKey: null, takenDown: false };
   }
 
   list(user: string): ListedSheet[] {
@@ -377,13 +402,63 @@ export class SheetStore {
   }
 
   setPublic(id: string, isPublic: boolean) {
+    if (isPublic && this.isTakenDown(id)) return;
     this.db.prepare("UPDATE sheets SET public = ? WHERE id = ?").run(isPublic ? 1 : 0, id);
   }
 
   /** Makes or removes the edit link. Everyone who joined through the old one is out. */
   setEditLink(id: string, on: boolean) {
+    if (on && this.isTakenDown(id)) return;
     this.db.prepare("UPDATE sheets SET edit_key = ? WHERE id = ?").run(on ? secret(16) : null, id);
     this.db.prepare("DELETE FROM editors WHERE sheet_id = ?").run(id);
+  }
+
+  isTakenDown(id: string): boolean {
+    return this.db.prepare("SELECT 1 FROM taken_down WHERE sheet_id = ?").get(id) !== undefined;
+  }
+
+  /** Ends all sharing of a sheet, and keeps its owner from sharing it again. */
+  takeDown(id: string) {
+    this.#together(() => {
+      this.setPublic(id, false);
+      this.setEditLink(id, false);
+      this.db.prepare("INSERT OR IGNORE INTO taken_down (sheet_id) VALUES (?)").run(id);
+    });
+  }
+
+  /** Lets the owner share a sheet again. Its links stay off until they do. */
+  allowAgain(id: string) {
+    this.db.prepare("DELETE FROM taken_down WHERE sheet_id = ?").run(id);
+  }
+
+  isBlocked(user: string): boolean {
+    return this.db.prepare("SELECT 1 FROM blocked WHERE user_id = ?").get(user) !== undefined;
+  }
+
+  block(user: string) {
+    this.db.prepare("INSERT OR IGNORE INTO blocked (user_id) VALUES (?)").run(user);
+  }
+
+  unblock(user: string) {
+    this.db.prepare("DELETE FROM blocked WHERE user_id = ?").run(user);
+  }
+
+  note(action: string, about: string, reason: string) {
+    this.db.prepare("INSERT INTO notes (at, action, about, reason) VALUES (?, ?, ?, ?)").run(this.#now(), action, about, reason);
+  }
+
+  /** Newest first. */
+  notes(): Note[] {
+    return this.db.prepare("SELECT at, action, about, reason FROM notes ORDER BY at DESC, rowid DESC").all() as unknown as Note[];
+  }
+
+  dropOldNotes(now = this.#now()) {
+    this.db.prepare("DELETE FROM notes WHERE at < ?").run(now - NOTE_DAYS * 24 * 60 * MINUTE);
+  }
+
+  /** Goes up when another program, such as the owner's commands, changes the database. */
+  outsideChanges(): number {
+    return this.db.prepare("PRAGMA data_version").get()!.data_version as number;
   }
 
   /** Lets a signed-in person in through the edit link. */
@@ -409,6 +484,7 @@ export class SheetStore {
   removeUser(user: string): string[] {
     const ids = this.db.prepare("DELETE FROM sheets WHERE owner_id = ? RETURNING id").all(user).map((row) => row.id as string);
     this.db.prepare("DELETE FROM editors WHERE user_id = ?").run(user);
+    this.unblock(user);
     this.db.prepare("UPDATE versions SET user_id = NULL WHERE user_id = ?").run(user);
     return ids;
   }

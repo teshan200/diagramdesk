@@ -94,6 +94,7 @@ export async function startServer(options: ServerOptions) {
     blockedDomains,
     fetchAppDetails: options.fetchAppDetails,
     limited: limits?.auth ?? defaultLimits.auth,
+    isBlocked: (id) => store.isBlocked(id),
     onUserDeleted: (id) => announceDeleted(store.removeUser(id)),
   });
   const { app, announceDeleted, close: closeApp } = createApp({
@@ -118,6 +119,7 @@ export async function startServer(options: ServerOptions) {
     upkeep = upkeep
       .then(async () => {
         auth.tidy();
+        store.dropOldNotes();
         if (backups) await backUpDaily(store.db, database, backups);
       })
       .catch((error) => console.error("Daily upkeep failed:", error));

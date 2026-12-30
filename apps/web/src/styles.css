@@ -973,6 +973,22 @@ button {
   bottom: 3px;
   color: var(--ink-soft);
 }
+.share-panel a {
+  color: inherit;
+}
+.cell-link > .cell-report {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  padding: 3px 8px;
+  color: inherit;
+}
+.cell-link:has(.cell-report) .cell-value {
+  padding-right: 124px;
+}
+.cell-report + .people {
+  right: 68px;
+}
 .cell input:read-only {
   cursor: default;
 }

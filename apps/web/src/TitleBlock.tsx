@@ -10,6 +10,8 @@ interface Link {
   note?: string;
   onSignIn?(): void;
   onHistory?(): void;
+  /** Where visitors can report the sheet. */
+  reportLink?: string;
 }
 interface Props {
   name: string;
@@ -86,6 +88,11 @@ export function TitleBlock({ name, type, scale, nameField, problem, link, onSave
             <button type="button" className="cell-action cell-history" aria-haspopup="dialog" onClick={link.onHistory}>
               History
             </button>
+          )}
+          {link.reportLink && (
+            <a className="cell-action cell-report" href={link.reportLink}>
+              Report
+            </a>
           )}
           {link.people > 1 && link.status.kind !== "ended" && <span className="people">{link.people} here</span>}
         </div>

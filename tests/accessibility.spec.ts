@@ -10,8 +10,8 @@ test("pages to read", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".drawing svg")).toBeVisible();
   await check(page, "landing page");
-  for (const path of ["privacy", "connect", "account"]) {
-    await page.goto(`/${path}/`);
+  for (const path of ["privacy", "terms", "about/?report=abc", "connect", "account"]) {
+    await page.goto(path.includes("?") ? `/${path}` : `/${path}/`);
     await expect(page.getByRole("heading").first()).toBeVisible();
     await check(page, path);
   }
@@ -111,7 +111,7 @@ test("the editor on a phone", async ({ page }) => {
 
 test("everything fits at 320 pixels, which is what 400% zoom leaves", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
-  for (const path of ["/", "/about/", "/edit/", "/account/", "/connect/", "/privacy/"]) {
+  for (const path of ["/", "/about/", "/edit/", "/account/", "/connect/", "/privacy/", "/terms/", "/about/?report=abc"]) {
     await page.goto(path);
     await expect(page.getByRole("heading").first()).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBeLessThanOrEqual(320);

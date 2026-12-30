@@ -91,7 +91,7 @@ describe("who can do what", () => {
     expect((await stranger.call("GET", `${path}/events`)).status).toBe(401);
     expect((await bob.call("GET", `${path}/events`)).status).toBe(403);
     const mine = (await ann.call("GET", path)).json;
-    expect([mine.sheet.source, mine.access]).toEqual(["A -> B", { role: "owner", public: false, editKey: null }]);
+    expect([mine.sheet.source, mine.access]).toEqual(["A -> B", { role: "owner", public: false, editKey: null, takenDown: false }]);
     expect((await stranger.call("POST", "/sheets", { name: "", source: "" })).status).toBe(401);
     expect((await stranger.call("GET", "/sheets")).status).toBe(401);
   });
@@ -99,7 +99,7 @@ describe("who can do what", () => {
   test("a public link lets anyone view, and nothing more", async () => {
     const { bob, stranger, path, links } = await world();
     expect((await links({ public: true })).public).toBe(true);
-    expect((await stranger.call("GET", path)).json.access).toEqual({ role: null, public: true, editKey: null });
+    expect((await stranger.call("GET", path)).json.access).toEqual({ role: null, public: true, editKey: null, takenDown: false });
     expect(await reach(stranger, path)).toEqual({ read: 200, save: 401, links: 401, remove: 401 });
     expect(await reach(bob, path)).toEqual({ read: 200, save: 403, links: 403, remove: 403 });
     await links({ public: false });
@@ -114,7 +114,7 @@ describe("who can do what", () => {
     for (const key of ["", "wrong", editKey.slice(1), null, 5]) {
       expect((await bob.call("POST", `${path}/join`, { key })).status).toBe(403);
     }
-    expect((await bob.call("POST", `${path}/join`, { key: editKey })).json.access).toEqual({ role: "editor", public: false, editKey: null });
+    expect((await bob.call("POST", `${path}/join`, { key: editKey })).json.access).toEqual({ role: "editor", public: false, editKey: null, takenDown: false });
     expect(await reach(bob, path)).toEqual({ read: 200, save: 409, links: 403, remove: 403 });
     expect((await bob.call("PUT", path, change(1))).json).toEqual({ revision: 2 });
     expect((await bob.call("GET", "/sheets")).json.sheets).toMatchObject([{ name: "Loan", role: "editor" }]);
@@ -462,7 +462,7 @@ test("sheets from before accounts keep their view links", () => {
     for (let run = 0; run < 2; run++) {
       const store = new SheetStore(path);
       expect(store.get("abc")).toEqual({ id: "abc", name: "Old", source: "A -> B", revision: 4 });
-      expect(store.access("abc", null)).toEqual({ role: null, public: true, editKey: null });
+      expect(store.access("abc", null)).toEqual({ role: null, public: true, editKey: null, takenDown: false });
       expect(store.db.prepare("SELECT type, bytes FROM sheets").get()).toEqual({ type: "sequence", bytes: 18 });
       expect(store.versions("abc", "ann")).toMatchObject([{ number: 1, name: "Old", savedAt: 1000, by: null }]);
       store.close();
