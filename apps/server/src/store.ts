@@ -482,9 +482,16 @@ export class SheetStore {
       .run(id, this.#now(), message, email, MAX_REPORTS_EACH);
   }
 
+  /** The diagrams that have waited longest. */
+  reportedSheets(most: number): string[] {
+    return this.db.prepare("SELECT sheet_id AS id FROM reports GROUP BY sheet_id ORDER BY min(at), min(rowid) LIMIT ?").all(most).map(({ id }) => String(id));
+  }
+
   /** Oldest first. */
-  reports(): Report[] {
-    return this.db.prepare("SELECT sheet_id AS sheet, at, message, email FROM reports ORDER BY at, rowid").all() as unknown as Report[];
+  reports(sheets: string[]): Report[] {
+    return this.db
+      .prepare("SELECT sheet_id AS sheet, at, message, email FROM reports WHERE sheet_id IN (SELECT value FROM json_each(?)) ORDER BY at, rowid")
+      .all(JSON.stringify(sheets)) as unknown as Report[];
   }
 
   closeReports(id: string) {

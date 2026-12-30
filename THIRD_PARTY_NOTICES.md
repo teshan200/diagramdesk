@@ -13,6 +13,7 @@ Diagram Desk is MIT licensed. It is built with these projects, which keep their 
 | [Arimo](https://fonts.google.com/specimen/Arimo) | Measuring text on the server | SIL OFL 1.1 |
 | [DejaVu Sans](https://dejavu-fonts.github.io) | Measuring text on the server | Bitstream Vera |
 | [CodeMirror](https://codemirror.net) | Code editor | MIT |
+| [uqr](https://github.com/unjs/uqr) | QR code on the admin page | MIT |
 | [Hono](https://hono.dev) | Web server | MIT |
 | [Better Auth](https://better-auth.com) | Signing in | MIT |
 | [Nodemailer](https://nodemailer.com) | Sending mail | MIT-0 |

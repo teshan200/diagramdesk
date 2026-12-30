@@ -28,6 +28,10 @@ function explain(code: string): string {
     case "token_expired":
     case "invalid_token":
       return "This link has expired or was already used. Ask for a new one below.";
+    case "other_browser":
+      return "Almost done. Sign in here with the password you chose, and we send a new link that works in this browser. If you did not create an account, close this page.";
+    case "account_not_linked":
+      return "Someone started an account with this address and never confirmed it. If it was you, sign in with its password. If not, choose a new password below to take it over.";
     case "blocked":
       return BLOCKED;
     case "access_denied":
@@ -77,7 +81,7 @@ export function SignIn({ forApp, token, error }: { forApp: boolean; token: strin
       }
       if (step === "sign-up") {
         await send("POST", "auth/sign-up/email", { name: email.split("@")[0], email, password, callbackURL: HERE });
-        setSent(`We sent a link to ${email}. Open it to finish creating your account.`);
+        setSent(`We sent a link to ${email}. Open it in this browser to finish creating your account.`);
       }
       if (step === "forgot") {
         await send("POST", "auth/request-password-reset", { email, redirectTo: HERE });

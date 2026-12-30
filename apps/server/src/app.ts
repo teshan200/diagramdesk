@@ -254,7 +254,7 @@ export function createApp({ store, auth, url, outbox, about, messages, freeSpace
     if (!reads.allow(addressOf(c))) return tooMany(c);
     const user = await userOf(c);
     if (!user) return signInFirst(c);
-    return c.json({ admin: auth.hasAdmins && typeof (await auth.admin(c.req.raw.headers)) === "object", sheets: store.list(user), storage: { used: store.used(user), limit: store.accountBytes } });
+    return c.json({ admin: auth.hasAdmins && typeof (await auth.admin(c.req.raw.headers)) !== "string", sheets: store.list(user), storage: { used: store.used(user), limit: store.accountBytes } });
   });
 
   api.post("/sheets", async (c) => {

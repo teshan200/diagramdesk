@@ -7,9 +7,11 @@ import { hashPassword, verifyPassword } from "better-auth/crypto";
 import { getMigrations } from "better-auth/db/migration";
 import { jwt } from "better-auth/plugins";
 import { AsyncLocalStorage } from "node:async_hooks";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { setTimeout as sleep } from "node:timers/promises";
 import { isThrowaway } from "./email-rules.ts";
+import { AdminCodes } from "./codes.ts";
 import { gate, Guesses } from "./guesses.ts";
 import type { SendMail } from "./mail.ts";
 
@@ -50,8 +52,6 @@ const SCOPE = "diagrams";
 const MINUTES = 60;
 /** Sign-ups that were never confirmed are deleted after this. */
 const UNCONFIRMED_DAYS = 7;
-/** Admins sign in again after this, so an old session on a lost computer cannot be used. */
-const ADMIN_HOURS = 12;
 const BLOCKED = "This account is blocked.";
 const THROWAWAY = "Temporary email addresses cannot be used here. Use one you will keep.";
 
@@ -71,6 +71,13 @@ export function signOutEverywhere(db: DatabaseSync, user: string) {
 /** Marks a browser that has been in an account. See Guesses. */
 const KNOWN_BROWSER = "diagramdesk.known_browser";
 const KNOWN_DAYS = 180;
+/**
+ * Marks a browser whose user chose or knows the password of an account that is not
+ * confirmed yet. Only there does the link in the mail work. Otherwise a stranger
+ * could sign up with someone's address, wait for them to open the link, and then
+ * get in with the password only the stranger knows.
+ */
+const SIGNED_UP_HERE = "diagramdesk.signed_up_here";
 /** Checking a password is heavy on purpose. More at once would only slow down everything else. */
 const PASSWORDS_AT_ONCE = 2;
 const PASSWORDS_WAITING = 50;
@@ -104,6 +111,9 @@ export async function createAuth(given: AuthOptions) {
   };
   /** Requests that chose a new password, with the address of the account. */
   const resets = new WeakMap<Request, string>();
+
+  const signedUp = (user: string) => createHmac("sha256", secret).update(`signed up here\n${user}`).digest("base64url");
+  const userAt = (email: string) => db.prepare(`SELECT "id", "emailVerified" AS confirmed FROM "user" WHERE "email" = ?`).get(email.toLowerCase());
 
   const send = async (to: string, subject: string, ...lines: string[]) => {
     try {
@@ -150,7 +160,7 @@ export async function createAuth(given: AuthOptions) {
           user.email,
           "You already have an account",
           "Someone tried to create a Diagram Desk account with this address, but it already has one.",
-          `If that was you, sign in here: ${url}/account/`,
+          `If that was you, sign in here, or choose a new password if yours does not work: ${url}/account/`,
           "If it was not, you can ignore this message.",
         ),
     },
@@ -222,6 +232,19 @@ export async function createAuth(given: AuthOptions) {
       // The rule under "user" also covers this, but there the refusal looks like a
       // success, and people would wait for a message that never comes.
       before: createAuthMiddleware(async (context) => {
+        if (context.path === "/verify-email") {
+          const [, claims = ""] = String(context.query?.token).split(".");
+          let email: unknown;
+          try {
+            email = JSON.parse(Buffer.from(claims, "base64url").toString()).email;
+          } catch {}
+          // Whether the link is genuine is checked after this.
+          const account = typeof email === "string" ? userAt(email) : undefined;
+          if (account && !account.confirmed) {
+            const [given, right] = [context.getCookie(SIGNED_UP_HERE) ?? "", signedUp(String(account.id))].map((text) => Buffer.from(text));
+            if (given!.length !== right!.length || !timingSafeEqual(given!, right!)) throw context.redirect(`${url}/account/?error=other_browser`);
+          }
+        }
         const email: unknown = context.path === "/sign-up/email" ? context.body?.email : undefined;
         if (typeof email === "string" && isThrowaway(email, blockedDomains)) {
           throw new APIError("FORBIDDEN", { code: "THROWAWAY_EMAIL", message: THROWAWAY });
@@ -242,6 +265,22 @@ export async function createAuth(given: AuthOptions) {
         const wrong = returned instanceof APIError && returned.status === "UNAUTHORIZED";
         const guessed: unknown = limited && context.path === "/sign-in/email" ? context.body?.email : undefined;
         if (typeof guessed === "string" && !wrong) guesses.takeBack(guessed, context.getCookie(KNOWN_BROWSER));
+        let unconfirmed: unknown;
+        // For an address that already has an account the library makes up an id, so this cookie gives nothing away.
+        if (context.path === "/sign-up/email") unconfirmed = (returned as { user?: { id?: string } } | undefined)?.user?.id;
+        // Only said after the password was right.
+        else if (context.path === "/sign-in/email" && returned instanceof APIError && returned.body?.code === "EMAIL_NOT_VERIFIED") {
+          unconfirmed = userAt(String(context.body?.email))?.id;
+        }
+        if (typeof unconfirmed === "string") {
+          context.setCookie(SIGNED_UP_HERE, signedUp(unconfirmed), {
+            path: "/api/auth",
+            httpOnly: true,
+            sameSite: "lax",
+            secure: url.startsWith("https://"),
+            maxAge: UNCONFIRMED_DAYS * 24 * 60 * MINUTES,
+          });
+        }
         const owner = newSession?.user.email ?? (context.request && resets.get(context.request));
         if (owner) {
           context.setCookie(KNOWN_BROWSER, guesses.mark(owner), {
@@ -300,6 +339,7 @@ export async function createAuth(given: AuthOptions) {
 
   await (await getMigrations(options)).runMigrations();
   const auth = betterAuth(options);
+  const codes = new AdminCodes(db, secret);
   const consentTo = db.prepare(`SELECT "createdAt" FROM "oauthConsent" WHERE "userId" = ? AND "clientId" = ?`);
   const { origin, pathname } = new URL(resource);
   const describedAt = `${origin}/.well-known/oauth-protected-resource${pathname}`;
@@ -361,13 +401,17 @@ export async function createAuth(given: AuthOptions) {
     },
     isAdmin: (email: string) => admins.includes(email.toLowerCase()),
     hasAdmins: admins.length > 0,
-    /** Whether this request comes from an admin who signed in not long ago. */
-    async admin(headers: Headers): Promise<{ id: string } | "nobody" | "other" | "stale"> {
+    codes,
+    /** Tells an account's owner about something that matters for its safety. */
+    tell(to: string, subject: string, ...lines: string[]) {
+      if (sendMail) inBackground(send(to, subject, ...lines));
+    },
+    /** Which admin this request comes from. They still need to enter a code. */
+    async admin(headers: Headers): Promise<{ id: string; email: string; session: string; signedInAt: number } | "nobody" | "other"> {
       const found = await auth.api.getSession({ headers });
       if (!found || isBlocked(found.user.id)) return "nobody";
       if (!found.user.emailVerified || !admins.includes(found.user.email.toLowerCase())) return "other";
-      if (Date.now() - found.session.createdAt.getTime() > ADMIN_HOURS * 60 * MINUTES * 1000) return "stale";
-      return { id: found.user.id };
+      return { id: found.user.id, email: found.user.email, session: found.session.id, signedInAt: found.session.createdAt.getTime() };
     },
     ways: { email: Boolean(sendMail), github: Boolean(github) },
   };

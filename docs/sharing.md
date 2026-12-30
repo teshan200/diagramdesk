@@ -94,7 +94,17 @@ Anyone who can open a shared diagram can report it. Set `ADMIN_EMAILS` to your o
 - search shared diagrams and accounts. A private diagram is only found by its whole link
 - see what was done, by whom and why
 
-Only confirmed accounts with a listed address get in, and only for 12 hours after signing in. Others get the same answer as for an address that does not exist. Admin accounts cannot be blocked or deleted there. Whoever can read an admin's mail can become that admin, so protect that mailbox with a second step at sign-in.
+The first visit asks you to set up an authenticator app, within an hour of signing in, and shows eight recovery codes. Save them. After that the page opens with a code from the app, for 12 hours in that browser. A stolen password, mailbox or GitHub account alone does not open it. Set up the app right after your first sign-in, because until then the account alone is enough.
+
+If you lose both the app and the recovery codes, run this on the server and set up a new app:
+
+```sh
+npm run moderate -- reset-code you@example.com
+```
+
+The keys are stored encrypted with `auth-secret`. If that file is lost or replaced, every admin needs the command above.
+
+Only confirmed accounts with a listed address get in. Others get the same answer as for an address that does not exist. Admin accounts cannot be blocked or deleted there.
 
 Reports are kept until you handle them, for 90 days at most. With `MESSAGES_TO` and `SMTP_URL` set, they also arrive as mail.
 

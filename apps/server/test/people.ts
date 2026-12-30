@@ -1,3 +1,4 @@
+import { codeAt, stepAt } from "../src/codes.ts";
 import type { Mail } from "../src/mail.ts";
 import { startServer, type ServerOptions } from "../src/server.ts";
 
@@ -49,7 +50,14 @@ export async function startWorld(options: Partial<ServerOptions> = {}) {
     await who.send(linkIn(outbox.findLast((mail) => mail.to === email)));
     return who;
   }
-  return { server, root, outbox, person, member, signUp, linkIn, PASSWORD };
+  /** Sets up an authenticator app and opens the admin page. */
+  async function enterAdmin(who: ReturnType<typeof person>) {
+    const { key } = (await who.call("POST", "/admin/setup")).json;
+    const entered = await who.call("POST", "/admin/enter", { code: codeAt(key, stepAt(Date.now())) });
+    if (entered.status !== 200) throw new Error(JSON.stringify(entered.json));
+    return { key: key as string, recovery: entered.json.recovery as string[] };
+  }
+  return { enterAdmin, server, root, outbox, person, member, signUp, linkIn, PASSWORD };
 }
 export type World = Awaited<ReturnType<typeof startWorld>>;
 export type Person = ReturnType<World["person"]>;

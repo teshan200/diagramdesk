@@ -118,7 +118,7 @@ function WithServer({ about, ways }: { about: About; ways: Ways }) {
           )}
           <Kept what="Sign-ins">
             One cookie keeps you signed in. It runs out 30 days after your last visit, or when you sign out.
-            {ways.email && " Another one marks this browser as yours for 180 days, so that strangers guessing your password cannot lock you out."}
+            {ways.email && " Another one marks this browser as yours for 180 days, so that strangers guessing your password cannot lock you out. A third one, for up to a week, makes sure that you confirm a new account yourself."}
           </Kept>
           <Kept what="Diagrams">
             What you save, with earlier versions, their times and who made them. Kept until you delete the diagram.

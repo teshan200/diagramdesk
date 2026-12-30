@@ -184,3 +184,16 @@ test("a report names the diagram and the command, and does not reveal private on
   expect((await report(stranger, sheet.id)).status).toBe(403);
   expect(outbox).toHaveLength(before);
 });
+
+test("an admin who lost the authenticator app gets a new start", async () => {
+  const { run, ann, bob, enterAdmin, person, PASSWORD } = await world({ admins: ["ann@example.org", "bob@example.org"] });
+  await enterAdmin(ann);
+  expect(() => run("reset-code", "bob@example.org")).toThrow("no authenticator app");
+  expect((await bob.call("GET", "/sheets")).status).toBe(200);
+  expect(run("reset-code", "ann@example.org")).toContain("is signed out");
+  expect((await ann.call("GET", "/admin")).status).toBe(401);
+  const again = person();
+  await again.call("POST", "/auth/sign-in/email", { email: "ann@example.org", password: PASSWORD });
+  expect((await again.call("GET", "/admin")).json.code).toBe("SET_UP");
+  expect(run("log")).toContain("reset-code");
+});

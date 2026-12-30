@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "vitest";
+import { codeAt, stepAt } from "../src/codes.ts";
 import { startWorld, type Person } from "./people.ts";
 
 const running: { close(): Promise<void> }[] = [];
@@ -8,6 +9,8 @@ async function world(options: Parameters<typeof startWorld>[0] = {}) {
   const made = await startWorld({ admins: ["boss@example.org"], ...options });
   running.push(made.server);
   const [boss, ann, stranger] = [await made.member("boss@example.org"), await made.member("ann@example.org"), made.person()];
+  const { key, recovery } = options.admins?.length === 0 ? { key: "", recovery: [] } : await made.enterAdmin(boss);
+  const code = (steps = 0) => codeAt(key, stepAt(Date.now()) + steps);
   const make = async (name: string, links?: object) => {
     const { id } = (await ann.call("POST", "/sheets", { name, source: "A -> B" })).json.sheet;
     if (links) await ann.call("POST", `/sheets/${id}/links`, links);
@@ -17,7 +20,7 @@ async function world(options: Parameters<typeof startWorld>[0] = {}) {
   const search = async (what: string, text = "", who = boss) => (await who.call("POST", "/admin/search", { what, text })).json.found;
   const overview = async () => (await boss.call("GET", "/admin")).json;
   const report = (diagram: string, message = "Shows my address") => stranger.call("POST", "/messages", { message, diagram });
-  return { ...made, boss, ann, stranger, make, act, search, overview, report };
+  return { ...made, key, recovery, code, boss, ann, stranger, make, act, search, overview, report };
 }
 
 describe("who gets in", () => {
@@ -39,20 +42,14 @@ describe("who gets in", () => {
   });
 
   test("an unconfirmed sign-up with an admin's address gets nothing", async () => {
-    const { signUp, person } = await world({ admins: ["other@example.org"] });
+    const { signUp, person } = await world({ admins: ["boss@example.org", "other@example.org"] });
     const eve = person();
     await signUp(eve, "other@example.org");
     expect(await everything(eve)).toEqual([401, 401, 401]);
   });
 
-  test("an old sign-in is not enough, and a blocked admin is out", async () => {
+  test("a blocked admin is out", async () => {
     const { boss, server } = await world();
-    const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
-    server.db.prepare(`UPDATE "session" SET "createdAt" = ?`).run(hoursAgo(13));
-    const stale = await boss.call("GET", "/admin");
-    expect([stale.status, stale.json.code]).toEqual([403, "SIGN_IN_AGAIN"]);
-    server.db.prepare(`UPDATE "session" SET "createdAt" = ?`).run(hoursAgo(11));
-    expect((await boss.call("GET", "/admin")).status).toBe(200);
     server.db.exec(`INSERT INTO blocked SELECT "id" FROM "user" WHERE "email" = 'boss@example.org'`);
     expect(await everything(boss)).toEqual([401, 401, 401]);
   });
@@ -93,6 +90,7 @@ test("reports wait for an admin, also without mail, and taking the diagram down 
     notes: [
       { action: "dismiss", about: fine, reason: "", by: "boss@example.org" },
       { action: "hide", about: bad, reason: "Shows an address", by: "boss@example.org" },
+      { action: "setup", about: "boss@example.org", by: "boss@example.org" },
     ],
   });
   for (let i = 0; i < 25; i++) await stranger.call("POST", "/messages", { message: "again", diagram: fine }, {});
@@ -140,4 +138,120 @@ test("accounts are found, blocked, let back in and deleted, but admins are safe"
   await act("remove", "ann@example.org");
   expect(await search("accounts", "ann@")).toEqual([]);
   expect((await stranger.call("GET", `/sheets/${id}`)).status).toBe(404);
+});
+
+describe("the code", () => {
+  const signIn = async (made: Awaited<ReturnType<typeof world>>) => {
+    const who = made.person();
+    expect((await who.call("POST", "/auth/sign-in/email", { email: "boss@example.org", password: made.PASSWORD })).status).toBe(200);
+    return who;
+  };
+  const enter = async (who: Person, code: unknown) => (await who.call("POST", "/admin/enter", { code })).status;
+
+  test("a password alone opens nothing, and cannot replace the app", async () => {
+    const made = await world();
+    const thief = await signIn(made);
+    for (const [method, path] of [["GET", "/admin"], ["POST", "/admin/search"], ["POST", "/admin/act"], ["POST", "/admin/leave"], ["GET", "/admin/setup/"]] as const) {
+      const { status, json } = await thief.call(method, path, method === "POST" ? { what: "accounts" } : undefined);
+      expect([path, status, json.code]).toEqual([path, 403, "ENTER_CODE"]);
+    }
+    expect((await thief.call("POST", "/admin/setup")).status).toBe(409);
+    expect((await thief.call("GET", "/sheets")).json.admin).toBe(true);
+    // The code the owner just used is already spent.
+    expect(await enter(thief, made.code())).toBe(400);
+    expect(await enter(thief, made.code(1))).toBe(200);
+    expect((await thief.call("GET", "/admin")).status).toBe(200);
+    expect((await thief.call("POST", "/admin/leave")).status).toBe(200);
+    expect((await thief.call("GET", "/admin")).status).toBe(403);
+    expect((await made.boss.call("GET", "/admin")).status).toBe(200);
+  });
+
+  test("guessing stops after five tries, also for the right code", async () => {
+    const made = await world();
+    const thief = await signIn(made);
+    const answers = await Promise.all(["000000", "1", "", null, "AAAA-AAAA-AAAA-AAAA", "123456", made.code(1)].map((code) => enter(thief, code)));
+    expect(answers.filter((status) => status === 429).length).toBeGreaterThanOrEqual(2);
+    expect(await enter(thief, made.code(1))).toBe(429);
+  });
+
+  test("a recovery code works once, and the owner hears about it", async () => {
+    const made = await world();
+    expect(made.recovery).toHaveLength(8);
+    const other = await signIn(made);
+    expect(await enter(other, made.recovery[0]!.toLowerCase().replaceAll("-", " "))).toBe(200);
+    expect((await other.call("GET", "/admin")).json.recoveryLeft).toBe(7);
+    expect(await enter(await signIn(made), made.recovery[0])).toBe(400);
+    expect(made.outbox.at(-1)).toMatchObject({ to: "boss@example.org", subject: "A recovery code was used" });
+  });
+
+  test("it opens the page for 12 hours, and setting up needs a fresh sign-in", async () => {
+    const { boss, server, code } = await world();
+    const hoursAgo = (hours: number) => Date.now() - hours * 60 * 60 * 1000;
+    server.db.prepare("UPDATE admin_entered SET at = ?").run(hoursAgo(11));
+    expect((await boss.call("GET", "/admin")).status).toBe(200);
+    server.db.prepare("UPDATE admin_entered SET at = ?").run(hoursAgo(13));
+    expect((await boss.call("GET", "/admin")).json.code).toBe("ENTER_CODE");
+    expect(await enter(boss, code(1))).toBe(200);
+    server.db.exec("DELETE FROM admin_codes");
+    expect((await boss.call("GET", "/admin")).json.code).toBe("SET_UP");
+    server.db.prepare(`UPDATE "session" SET "createdAt" = ?`).run(new Date(hoursAgo(2)).toISOString());
+    expect((await boss.call("POST", "/admin/setup")).json.code).toBe("SIGN_IN_AGAIN");
+    expect((await boss.call("POST", "/admin/enter", { code: "1" })).json.code).toBe("SIGN_IN_AGAIN");
+  });
+
+  test("the database does not hold the key or the recovery codes, and both go together", async () => {
+    const { server, key, recovery, boss } = await world();
+    const stored = JSON.stringify([server.db.prepare("SELECT * FROM admin_codes").all(), server.db.prepare("SELECT * FROM admin_recovery").all()]);
+    for (const secret of [key, ...recovery, ...recovery.map((code) => code.replaceAll("-", ""))]) expect(stored).not.toContain(secret);
+    server.db.exec("DELETE FROM admin_codes");
+    expect(server.db.prepare("SELECT (SELECT count(*) FROM admin_recovery) + (SELECT count(*) FROM admin_entered) AS n").get()!.n).toBe(0);
+    expect((await boss.call("GET", "/admin")).json.code).toBe("SET_UP");
+  });
+
+  test("codes are the ones every authenticator app shows", () => {
+    // From RFC 6238, for the key "12345678901234567890".
+    const key = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+    expect([59, 1111111109, 20000000000].map((second) => codeAt(key, stepAt(second * 1000)))).toEqual(["287082", "081804", "353130"]);
+  });
+});
+
+test("nobody gets an account by signing up with someone else's address first", async () => {
+  const { person, signUp, linkIn, outbox } = await world();
+  const [eve, owner] = [person(), person()];
+  const email = "late@example.org";
+  await signUp(eve, email, "eve knows this one");
+  const planted = linkIn(outbox.at(-1));
+  const open = async (who: Person, link: string) => (await who.send(link)).headers.get("location");
+  expect(await open(owner, planted)).toContain("error=other_browser");
+  const signIn = (who: Person, password: string) => who.call("POST", "/auth/sign-in/email", { email, password });
+  expect((await signIn(eve, "eve knows this one")).status).toBe(403);
+
+  // Signing up as well does not make the planted link work.
+  await signUp(owner, email, "the owner's own password");
+  expect(await open(owner, planted)).toContain("error=other_browser");
+  expect((await signIn(eve, "eve knows this one")).status).toBe(403);
+
+  // The owner takes the address back with a new password, then confirms it.
+  await owner.call("POST", "/auth/request-password-reset", { email, redirectTo: "/account/" });
+  const token = /reset-password\/([^?]+)/.exec(outbox.at(-1)!.text)![1];
+  expect((await owner.call("POST", "/auth/reset-password", { token, newPassword: "the owner's own password" })).status).toBe(200);
+  expect((await signIn(eve, "eve knows this one")).status).toBe(401);
+  expect((await signIn(owner, "the owner's own password")).status).toBe(403);
+  expect(await open(owner, linkIn(outbox.at(-1)))).not.toContain("error");
+  expect((await owner.call("GET", "/sheets")).status).toBe(200);
+});
+
+test("a flood of reports shows the ones that waited longest", async () => {
+  const { server, make, overview } = await world();
+  const id = await make("One", { public: true });
+  server.db.exec("PRAGMA foreign_keys = OFF");
+  const columns = server.db.prepare("PRAGMA table_info(sheets)").all().map(({ name }) => String(name));
+  const copy = server.db.prepare(`INSERT INTO sheets SELECT ${columns.map((name) => (name === "id" ? "?1" : name)).join()} FROM sheets WHERE id = ?2`);
+  const report = server.db.prepare("INSERT INTO reports VALUES (?, ?, 'x', '')");
+  for (let i = 0; i < 60; i++) {
+    copy.run(`copy${i}`, id);
+    report.run(`copy${i}`, 1000 - i);
+  }
+  const { counts, reports } = await overview();
+  expect([counts.reported, reports.length, reports[0].diagram.id]).toEqual([60, 50, "copy59"]);
 });

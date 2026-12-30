@@ -1,4 +1,5 @@
 import { signOutEverywhere } from "./auth.ts";
+import { forgetCodes } from "./codes.ts";
 import type { SheetStore } from "./store.ts";
 
 export const HELP = `Commands for whoever runs this copy of Diagram Desk:
@@ -12,6 +13,7 @@ export const HELP = `Commands for whoever runs this copy of Diagram Desk:
   block <email> [reason]   sign an account out and keep it out, with its diagrams
   unblock <email> [reason]    let it back in
   remove <email> yes [reason]    delete an account and its diagrams for good
+  reset-code <email>       forget an admin's authenticator app, to set up a new one
   log                      what was done with these commands
 
 Example: npm run moderate -- hide https://example.com/s/abc123 "Shows a home address"
@@ -130,6 +132,14 @@ export function moderate(store: SheetStore, args: string[], by: string | null = 
         db.prepare(`DELETE FROM "user" WHERE "id" = ?`).run(found.id);
       });
       return `${found.email} is deleted with its diagrams. Backups keep them until they run out.`;
+    }
+    case "reset-code": {
+      const found = account();
+      record(found.id, () => {
+        if (!forgetCodes(db, found.id)) throw new Error("This account has no authenticator app.");
+        signOutEverywhere(db, found.id);
+      });
+      return `${found.email} is signed out. The admin page asks them to set up an authenticator app after they sign in again.`;
     }
     case "log": {
       const notes = store.notes();

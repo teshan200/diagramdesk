@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { codeAt, stepAt } from "../apps/server/src/codes.ts";
 import { check } from "./axe.ts";
 import { newEmail, person, signUp } from "./people.ts";
 
@@ -19,6 +20,26 @@ test("an admin handles a report, an account and the log", async ({ browser }) =>
   await signUp(boss, "admin@example.org");
   await boss.goto("/account/");
   await boss.getByRole("link", { name: "Admin" }).click();
+  await boss.getByRole("button", { name: "Set up an app" }).click();
+  await expect(boss.getByRole("img", { name: "QR code" })).toBeVisible();
+  await check(boss, "admin, setup");
+  if (process.env.SHOTS) await boss.screenshot({ path: `${process.env.SHOTS}/admin-setup.png` });
+  const key = (await boss.locator(".setup-key").innerText()).replaceAll(" ", "");
+  await boss.getByLabel("The 6 digits").fill("000000");
+  await boss.getByRole("button", { name: "Finish" }).click();
+  await expect(boss.getByText("This code is not right.")).toBeVisible();
+  await boss.getByLabel("The 6 digits").fill(codeAt(key, stepAt(Date.now())));
+  await boss.getByRole("button", { name: "Finish" }).click();
+  await expect(boss.getByRole("heading", { name: "Save your recovery codes" })).toBeFocused();
+  const spare = await boss.locator(".recovery li").first().innerText();
+  await check(boss, "admin, recovery codes");
+  if (process.env.SHOTS) await boss.screenshot({ path: `${process.env.SHOTS}/admin-recovery.png` });
+  await boss.getByRole("button", { name: "I saved them" }).click();
+  await boss.getByRole("button", { name: "Lock this page" }).click();
+  await expect(boss.getByRole("heading", { name: "Enter your code" })).toBeVisible();
+  await check(boss, "admin, code");
+  await boss.getByLabel("The 6 digits").fill(spare);
+  await boss.getByRole("button", { name: "Open" }).click();
   const report = boss.getByRole("listitem").filter({ hasText: name });
   await expect(report).toContainText("This shows my home address.");
   await check(boss, "admin, reports");
