@@ -1,0 +1,1 @@
+import{t,x as e}from"./jsx-runtime-B9ZOclSl.js";var n=e(),r=t();function i(t){let[e,i]=n.useState(!1),a=n.useRef(null);return{input:a,copied:e,copy:async function(){try{await navigator.clipboard.writeText(t),i(!0),setTimeout(()=>i(!1),2e3)}catch{a.current.select()}},spoken:r.jsx(`span`,{className:`visually-hidden`,role:`status`,children:e&&`Copied`})}}export{i as t};
