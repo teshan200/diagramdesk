@@ -42,10 +42,12 @@ function MessageForm({ diagram }: { diagram?: string }) {
   }
   return (
     <form className="message" onSubmit={submit}>
-      <label>
-        Name (optional)
-        <input name="name" autoComplete="name" maxLength={80} />
-      </label>
+      {!diagram && (
+        <label>
+          Name (optional)
+          <input name="name" autoComplete="name" maxLength={80} />
+        </label>
+      )}
       <label>
         Email (only if you want an answer)
         <input name="email" type="email" autoComplete="email" maxLength={254} />
@@ -56,7 +58,8 @@ function MessageForm({ diagram }: { diagram?: string }) {
       </label>
       <p id={`${id}-note`}>
         <small>
-          This is sent as an email and not saved on this site. <a href={`${BASE}privacy/`}>Privacy</a>
+          {diagram ? "Only the people who run this site see this. This site keeps it until they have handled it, for 90 days at most." : "This is sent as an email and not saved on this site."}{" "}
+          <a href={`${BASE}privacy/`}>Privacy</a>
         </small>
       </p>
       <button type="submit" className="solid" disabled={state === "sending"}>
@@ -72,14 +75,14 @@ function MessageForm({ diagram }: { diagram?: string }) {
 }
 
 function AboutPage() {
-  const [hasForm, setHasForm] = useState<boolean | null>(null);
+  const [forms, setForms] = useState<{ form: boolean; reports: boolean } | null>(null);
   useEffect(() => {
     if (!hasServer) return;
-    send<{ form: boolean }>("GET", "about").then(
-      ({ form }) => setHasForm(form),
+    send<{ form: boolean; reports: boolean }>("GET", "about").then(
+      setForms,
       () => {
         // GitHub still works as a way to get in touch.
-        setHasForm(false);
+        setForms({ form: false, reports: false });
       },
     );
   }, []);
@@ -94,7 +97,7 @@ function AboutPage() {
         </a>
       </header>
       <main className="account connect">
-        {reported && hasServer ? <Report diagram={reported} hasForm={hasForm} /> : <About hasForm={Boolean(hasForm)} />}
+        {reported && hasServer ? <Report diagram={reported} hasForm={forms && forms.reports} /> : <About hasForm={Boolean(forms?.form)} />}
       </main>
     </>
   );

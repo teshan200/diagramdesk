@@ -51,9 +51,12 @@ export function Diagrams({ account }: { account: Account }) {
         <h2 ref={heading} tabIndex={-1}>
           My diagrams
         </h2>
-        <a className="solid" href={`${BASE}edit/`}>
-          Open the editor
-        </a>
+        <span className="head-links">
+          {listed?.admin && <a href={`${BASE}admin/`}>Admin</a>}
+          <a className="solid" href={`${BASE}edit/`}>
+            Open the editor
+          </a>
+        </span>
       </div>
       {problem && (
         <p className="problem-note" role="alert">

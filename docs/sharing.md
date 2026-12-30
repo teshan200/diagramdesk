@@ -76,6 +76,7 @@ npm start
 | `DATABASE` | `data/sheets.db` | Where accounts and sheets are kept |
 | `ACCOUNT_MB` | `50` | Room for one account's sheets with their history, in megabytes |
 | `OPERATOR`, `CONTACT` | none | Who runs this copy and an address to write to. Shown to everyone on the privacy page |
+| `ADMIN_EMAILS` | none | Addresses of the accounts that may open `/admin/`, with commas between them. Without it there is no admin page |
 | `MESSAGES_TO` | none | Where the contact form sends messages. Never shown. The form needs `SMTP_URL` too, and is left out without them |
 | `BACKUP_DIR` | `backups` beside the database | Where backups go. Relative paths start at the project folder |
 | `BACKUP_DAYS` | `14` | How long backups are kept. `0` turns them off |
@@ -87,7 +88,17 @@ Run only one process per database, since live updates are passed on in memory. K
 
 ## Reports and blocking
 
-Anyone who can open a shared diagram can report it. Reports arrive as mail at `MESSAGES_TO`, with the link and the command that takes the diagram down. These commands work while the server is running, and people who have the diagram open lose it within a second:
+Anyone who can open a shared diagram can report it. Set `ADMIN_EMAILS` to your own address, restart the server, and sign in with that address. My diagrams then has an Admin link to `/admin/`, where you can:
+
+- read reports, and close them, take the diagram down, delete it or block its owner
+- search shared diagrams and accounts. A private diagram is only found by its whole link
+- see what was done, by whom and why
+
+Only confirmed accounts with a listed address get in, and only for 12 hours after signing in. Others get the same answer as for an address that does not exist. Admin accounts cannot be blocked or deleted there. Whoever can read an admin's mail can become that admin, so protect that mailbox with a second step at sign-in.
+
+Reports are kept until you handle them, for 90 days at most. With `MESSAGES_TO` and `SMTP_URL` set, they also arrive as mail.
+
+The same can be done with commands on the server, which also work when you cannot sign in. They work while the server is running. Either way, people who have the diagram open lose it within a second:
 
 ```sh
 npm run moderate                                  # list all commands

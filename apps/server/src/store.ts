@@ -40,6 +40,15 @@ export interface Note {
   /** The id of a diagram or an account. */
   about: string;
   reason: string;
+  /** The admin who did it, or null when it was done with a command. */
+  by: string | null;
+}
+
+export interface Report {
+  sheet: string;
+  at: number;
+  message: string;
+  email: string;
 }
 
 /** Who made a change, and the connected app they made it through, if any. */
@@ -85,6 +94,9 @@ const MAX_EDITORS = 100;
 
 /** Notes about what whoever runs the site did are kept this long. The privacy page says so. */
 const NOTE_DAYS = 365;
+/** Reports nobody handled are kept this long. The privacy page says so. */
+const REPORT_DAYS = 90;
+const MAX_REPORTS_EACH = 20;
 const MINUTE = 60_000;
 /** Typing saves twice a second, so one stretch of work by one person is one version. */
 const PAUSE = 5 * MINUTE;
@@ -155,8 +167,16 @@ export class SheetStore {
         at INTEGER NOT NULL,
         action TEXT NOT NULL,
         about TEXT NOT NULL,
-        reason TEXT NOT NULL
+        reason TEXT NOT NULL,
+        by_user TEXT
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS reports (
+        sheet_id TEXT NOT NULL REFERENCES sheets (id) ON DELETE CASCADE,
+        at INTEGER NOT NULL,
+        message TEXT NOT NULL,
+        email TEXT NOT NULL
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS reports_sheet ON reports (sheet_id);
     `);
     if (isOld) {
       // Sheets from before accounts have no owner. Their view links keep working.
@@ -172,6 +192,9 @@ export class SheetStore {
         SELECT id, 1, name, source, changed_at, changed_at FROM sheets
         WHERE id NOT IN (SELECT sheet_id FROM versions);
     `);
+    if (!this.db.prepare("PRAGMA table_info(notes)").all().some((column) => column.name === "by_user")) {
+      this.db.exec("ALTER TABLE notes ADD COLUMN by_user TEXT");
+    }
     this.#addFacts();
     this.db.exec("COMMIT");
   }
@@ -443,16 +466,33 @@ export class SheetStore {
     this.db.prepare("DELETE FROM blocked WHERE user_id = ?").run(user);
   }
 
-  note(action: string, about: string, reason: string) {
-    this.db.prepare("INSERT INTO notes (at, action, about, reason) VALUES (?, ?, ?, ?)").run(this.#now(), action, about, reason);
+  note(action: string, about: string, reason: string, by: string | null = null) {
+    this.db.prepare("INSERT INTO notes (at, action, about, reason, by_user) VALUES (?, ?, ?, ?, ?)").run(this.#now(), action, about, reason, by);
   }
 
   /** Newest first. */
   notes(): Note[] {
-    return this.db.prepare("SELECT at, action, about, reason FROM notes ORDER BY at DESC, rowid DESC").all() as unknown as Note[];
+    return this.db.prepare("SELECT at, action, about, reason, by_user AS by FROM notes ORDER BY at DESC, rowid DESC").all() as unknown as Note[];
+  }
+
+  /** Keeps a report until someone handles it. A flood about one diagram only keeps the first ones. */
+  report(id: string, message: string, email: string) {
+    this.db
+      .prepare("INSERT INTO reports (sheet_id, at, message, email) SELECT ?1, ?2, ?3, ?4 WHERE (SELECT count(*) FROM reports WHERE sheet_id = ?1) < ?5")
+      .run(id, this.#now(), message, email, MAX_REPORTS_EACH);
+  }
+
+  /** Oldest first. */
+  reports(): Report[] {
+    return this.db.prepare("SELECT sheet_id AS sheet, at, message, email FROM reports ORDER BY at, rowid").all() as unknown as Report[];
+  }
+
+  closeReports(id: string) {
+    this.db.prepare("DELETE FROM reports WHERE sheet_id = ?").run(id);
   }
 
   dropOldNotes(now = this.#now()) {
+    this.db.prepare("DELETE FROM reports WHERE at < ?").run(now - REPORT_DAYS * 24 * 60 * MINUTE);
     this.db.prepare("DELETE FROM notes WHERE at < ?").run(now - NOTE_DAYS * 24 * 60 * MINUTE);
   }
 

@@ -3,6 +3,7 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { streamSSE } from "hono/streaming";
+import { createAdmin } from "./admin.ts";
 import { ADDRESS_HEADER, type Auth } from "./auth.ts";
 import { createConnector } from "./connector.ts";
 import { RateLimit } from "./limits.ts";
@@ -49,6 +50,8 @@ interface Options {
   about?: { operator: string | null; contact: string | null; backupDays: number };
   /** Where the contact form sends messages. Never shown to visitors. Without it there is no form. */
   messages?: { to: string; send: SendMail };
+  /** Bytes left on the disk, for the admin page. */
+  freeSpace?: () => number;
   /** The built website. Left out when Vite serves it. */
   site?: string;
   /** The script that shows drawings inside a chat. */
@@ -80,7 +83,7 @@ const CONTENT_POLICY = [
 
 const DELETED: News = { event: "removed", message: "This sheet was deleted." };
 
-export function createApp({ store, auth, url, outbox, about, messages, site, view, limits: custom, proxies = 0 }: Options) {
+export function createApp({ store, auth, url, outbox, about, messages, freeSpace, site, view, limits: custom, proxies = 0 }: Options) {
   const limits = { ...defaultLimits, ...custom };
   const creates = new RateLimit(limits.create);
   const saves = new RateLimit(limits.save);
@@ -112,7 +115,7 @@ export function createApp({ store, auth, url, outbox, about, messages, site, vie
     const now = store.outsideChanges();
     if (now === outside) return;
     outside = now;
-    for (const id of watchers.keys()) recheck(id);
+    recheckAll();
   }, OUTSIDE_CHECK);
   outsideCheck.unref();
   const visitor = visitors(proxies);
@@ -179,10 +182,10 @@ export function createApp({ store, auth, url, outbox, about, messages, site, vie
   api.get("/health", (c) => c.json({ ok: true }));
 
   api.get("/options", (c) => c.json(auth.ways));
-  api.get("/about", (c) => c.json({ ...(about ?? { operator: null, contact: null, backupDays: 0 }), form: Boolean(messages) }));
+  api.get("/about", (c) => c.json({ ...(about ?? { operator: null, contact: null, backupDays: 0 }), form: Boolean(messages), reports: Boolean(messages) || auth.hasAdmins }));
   if (outbox) api.get("/outbox", (c) => c.json(outbox));
 
-  if (messages) {
+  if (messages || auth.hasAdmins) {
     api.post("/messages", async (c) => {
       const body = ((await c.req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
       const text = (key: string) => (typeof body[key] === "string" ? (body[key] as string).trim() : "");
@@ -190,6 +193,7 @@ export function createApp({ store, auth, url, outbox, about, messages, site, vie
       const email = text("email");
       const reported = text("diagram");
       const name = text("name").replace(/\p{Cc}/gu, " ").slice(0, MAX_NAME);
+      if (!messages && !reported) return fail(c, 404, "There is no contact form here.");
       if (!message) return fail(c, 400, "Write a message first.");
       if (message.length > MAX_MESSAGE) return fail(c, 400, `A message can hold up to ${MAX_MESSAGE} characters.`);
       // Strict, because this goes into a mail header.
@@ -206,15 +210,20 @@ export function createApp({ store, auth, url, outbox, about, messages, site, vie
         c.header("Retry-After", "3600");
         return fail(c, 429, "Too many messages were sent. Try again in an hour.");
       }
+      const kept = Boolean(reported) && auth.hasAdmins;
+      if (kept) store.report(reported, message, email);
+      if (!messages) return c.json({ ok: true });
       try {
         await messages.send({
           to: messages.to,
           subject: reported ? "Report of a diagram on Diagram Desk" : "Message from the Diagram Desk contact page",
-          text: `${reported ? `Someone reported this diagram: ${url}/s/${reported}\nTo take it down: ${again("hide", reported)}\n\n` : ""}${message}\n\n--\nName: ${name || "not given"}\nEmail: ${email || "not given, so no answer is expected"}\nSent from ${url}/about/`,
+          text: `${reported ? `Someone reported this diagram: ${url}/s/${reported}\nTo take it down${auth.hasAdmins ? `, open ${url}/admin/ or run` : ""}: ${again("hide", reported)}\n\n` : ""}${message}\n\n--\nName: ${name || "not given"}\nEmail: ${email || "not given, so no answer is expected"}\nSent from ${url}/about/`,
           ...(email && { replyTo: email }),
         });
       } catch (error) {
         console.error("A contact message could not be sent:", (error as Error).message);
+        // It waits on the admin page.
+        if (kept) return c.json({ ok: true });
         return c.json({ error: "Your message could not be sent. Try again later, or use GitHub." }, 502);
       }
       return c.json({ ok: true });
@@ -245,7 +254,7 @@ export function createApp({ store, auth, url, outbox, about, messages, site, vie
     if (!reads.allow(addressOf(c))) return tooMany(c);
     const user = await userOf(c);
     if (!user) return signInFirst(c);
-    return c.json({ sheets: store.list(user), storage: { used: store.used(user), limit: store.accountBytes } });
+    return c.json({ admin: auth.hasAdmins && typeof (await auth.admin(c.req.raw.headers)) === "object", sheets: store.list(user), storage: { used: store.used(user), limit: store.accountBytes } });
   });
 
   api.post("/sheets", async (c) => {
@@ -454,6 +463,13 @@ export function createApp({ store, auth, url, outbox, about, messages, site, vie
       }
     });
   });
+  const recheckAll = () => {
+    for (const id of watchers.keys()) recheck(id);
+  };
+  if (auth.hasAdmins) {
+    api.use("/admin/*", async (c, next) => (reads.allow(addressOf(c)) ? next() : tooMany(c)));
+    api.route("/admin", createAdmin({ store, auth, freeSpace, onChange: recheckAll }));
+  }
   api.all("*", (c) => fail(c, 404, "There is nothing at this address."));
 
   app.route("/api", api);

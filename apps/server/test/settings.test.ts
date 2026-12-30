@@ -38,6 +38,7 @@ describe("settings", () => {
     [{ SMTP_URL: "mail.example.com", MAIL_FROM: "a@example.com" }, "SMTP_URL must look like"],
     [{ SMTP_URL: "smtps://mail.example.com" }, "MAIL_FROM is needed"],
     [{ SMTP_URL: "smtps://mail.example.com", MAIL_FROM: "Diagram Desk" }, "MAIL_FROM must be"],
+    [{ ADMIN_EMAILS: "me@example.org, boss" }, "ADMIN_EMAILS must be"],
     [{ MESSAGES_TO: "me" }, "MESSAGES_TO must be"],
     [{ BACKUP_DAYS: "some" }, "BACKUP_DAYS must be"],
     [{ ACCOUNT_MB: "0" }, "ACCOUNT_MB must be"],

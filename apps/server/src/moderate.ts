@@ -4,6 +4,7 @@ import type { SheetStore } from "./store.ts";
 export const HELP = `Commands for whoever runs this copy of Diagram Desk:
 
   find <link>              who owns a diagram, and how it is shared
+  dismiss <link> [reason]  close the reports about a diagram, which stays as it is
   hide <link> [reason]     stop a diagram from being shared. Its owner keeps it
   allow <link> [reason]    let its owner share it again
   delete <link> yes [reason]    delete a diagram for good
@@ -23,8 +24,8 @@ const day = (time: number) => new Date(time).toISOString().slice(0, 16).replace(
 /** Names come from strangers, and could move the cursor or hide text in a terminal. */
 const plain = (text: string) => text.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, " ");
 
-/** Runs one command and returns what to say about it. Throws when nothing was done. */
-export function moderate(store: SheetStore, args: string[]): string {
+/** Runs one command and returns what to say about it. Throws when nothing was done. `by` is the admin who asked for it. */
+export function moderate(store: SheetStore, args: string[], by: string | null = null): string {
   const { db } = store;
   const [command = "", target = "", ...others] = args;
   // A plain word, because PowerShell and npm keep options that start with dashes for themselves.
@@ -49,7 +50,7 @@ export function moderate(store: SheetStore, args: string[]): string {
     db.exec("BEGIN IMMEDIATE");
     try {
       change();
-      store.note(command, about, reason);
+      store.note(command, about, reason, by);
       db.exec("COMMIT");
     } catch (error) {
       db.exec("ROLLBACK");
@@ -70,9 +71,17 @@ export function moderate(store: SheetStore, args: string[]): string {
         ...(store.isTakenDown(found.id) ? ["Taken down. Its owner cannot share it."] : []),
       ].join("\n");
     }
+    case "dismiss": {
+      const found = sheet();
+      record(found.id, () => store.closeReports(found.id));
+      return `The reports about "${found.name}" are closed.`;
+    }
     case "hide": {
       const found = sheet();
-      record(found.id, () => store.takeDown(found.id));
+      record(found.id, () => {
+        store.takeDown(found.id);
+        store.closeReports(found.id);
+      });
       return `"${found.name}" is no longer shared, and its owner cannot share it again. To undo this:\n${again("allow", found.id)}`;
     }
     case "allow": {
@@ -128,7 +137,7 @@ export function moderate(store: SheetStore, args: string[]): string {
         const email = db.prepare(`SELECT "email" FROM "user" WHERE "id" = ?`).get(about)?.email;
         return email ? plain(String(email)) : about;
       };
-      return notes.map(({ at, action, about, reason: why }) => [day(at), action.padEnd(8), name(about), why].filter(Boolean).join("  ")).join("\n") || "Nothing yet.";
+      return notes.map(({ at, action, about, reason: why, by: admin }) => [day(at), action.padEnd(8), name(about), why, admin && `(by ${name(admin)})`].filter(Boolean).join("  ")).join("\n") || "Nothing yet.";
     }
     default:
       throw new Error(HELP);

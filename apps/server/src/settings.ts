@@ -83,6 +83,8 @@ export function readSettings(env: NodeJS.ProcessEnv) {
   if (SMTP_URL && !MAIL_FROM) problems.push("SMTP_URL is set, so MAIL_FROM is needed too.");
   if (MAIL_FROM && !isAddress(MAIL_FROM)) problems.push("MAIL_FROM must be an email address, such as Diagram Desk <hello@example.com>");
   if (MESSAGES_TO && !isAddress(MESSAGES_TO)) problems.push("MESSAGES_TO must be an email address.");
+  const admins = listFrom(env.ADMIN_EMAILS);
+  if (!admins.every((email) => /^[^\s@<>]+@[^\s@<>]+$/.test(email))) problems.push("ADMIN_EMAILS must be email addresses, with commas between them.");
   const storage = check(() => storageFrom(env));
   const accountBytes = check(() => accountBytesFrom(env));
 
@@ -90,7 +92,10 @@ export function readSettings(env: NodeJS.ProcessEnv) {
   if (!GITHUB_CLIENT_ID && !GITHUB_CLIENT_SECRET) warnings.push("GitHub sign-in is off, because GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET are not set.");
   if (storage?.keepDays === 0) warnings.push("Backups are off, because BACKUP_DAYS is 0.");
   if (!CONTACT) warnings.push("The privacy page cannot say who to ask, because CONTACT is not set.");
-  if (!MESSAGES_TO || !SMTP_URL) warnings.push("The contact form is off, so nobody can report a diagram. It needs MESSAGES_TO and SMTP_URL.");
+  if (!admins.length) warnings.push("The admin page is off, because ADMIN_EMAILS is not set.");
+  if (!MESSAGES_TO || !SMTP_URL) {
+    warnings.push(`The contact form is off${admins.length ? "" : ", so nobody can report a diagram"}. It needs MESSAGES_TO and SMTP_URL.`);
+  }
 
   if (problems.length || !storage || !accountBytes) return { problems };
   return {
@@ -106,6 +111,7 @@ export function readSettings(env: NodeJS.ProcessEnv) {
       url: parsed?.origin,
       proxies,
       secret: AUTH_SECRET || undefined,
+      admins,
       github: githubFrom(env),
       blockedDomains: listFrom(env.BLOCKED_EMAIL_DOMAINS),
       operator: OPERATOR || undefined,

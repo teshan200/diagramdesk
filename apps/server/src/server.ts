@@ -10,7 +10,7 @@ import { backUpDaily, type BackupOptions } from "./backup.ts";
 import type { Mail } from "./mail.ts";
 import { SheetStore } from "./store.ts";
 
-export interface ServerOptions extends Partial<Pick<AuthOptions, "sendMail" | "github" | "blockedDomains" | "secret" | "fetchAppDetails">> {
+export interface ServerOptions extends Partial<Pick<AuthOptions, "sendMail" | "admins" | "github" | "blockedDomains" | "secret" | "fetchAppDetails">> {
   /** Where accounts and sheets are kept, or ":memory:". */
   database: string;
   /** Room for one account's sheets, with their history. */
@@ -41,8 +41,13 @@ const HOUR = 60 * 60 * 1000;
 /** Kept free, so that sign-in and the database itself keep working on a full disk. */
 const DISK_RESERVE = 500 * 1024 * 1024;
 
+function freeSpace(folder: string) {
+  const { bavail, bsize } = statfsSync(folder);
+  return bavail * bsize;
+}
+
 /** Looks at the disk at most every ten seconds. */
-export function diskWatch(folder: string, free = () => { const { bavail, bsize } = statfsSync(folder); return bavail * bsize; }) {
+export function diskWatch(folder: string, free = () => freeSpace(folder)) {
   let checked = -Infinity;
   let hasRoom = true;
   return () => {
@@ -92,6 +97,7 @@ export async function startServer(options: ServerOptions) {
     sendMail,
     github,
     blockedDomains,
+    admins: options.admins,
     fetchAppDetails: options.fetchAppDetails,
     limited: limits?.auth ?? defaultLimits.auth,
     isBlocked: (id) => store.isBlocked(id),
@@ -104,6 +110,7 @@ export async function startServer(options: ServerOptions) {
     outbox,
     about: { operator: operator ?? null, contact: contact ?? null, backupDays: backups?.keepDays ?? 0 },
     messages: messagesTo && sendMail ? { to: messagesTo, send: sendMail } : undefined,
+    freeSpace: database === ":memory:" ? undefined : () => freeSpace(dirname(database)),
     site,
     view: view && existsSync(view) ? readFileSync(view, "utf8") : undefined,
     limits,

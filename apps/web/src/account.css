@@ -111,6 +111,11 @@
   gap: 12px;
   margin-bottom: 20px;
 }
+.head-links {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
 .account-head h2 {
   margin: 0;
 }
@@ -246,6 +251,100 @@
 .copy-line button {
   height: 40px;
   min-width: 84px;
+}
+.admin-counts {
+  color: var(--ink-soft);
+}
+.admin-views {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 24px 0 28px;
+  border-bottom: 1px solid var(--ink);
+}
+.admin-views a {
+  padding: 8px 16px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  text-decoration: none;
+}
+.admin-views a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.admin-views a[aria-current] {
+  border-color: var(--ink);
+  background: var(--panel);
+}
+.account .admin-said:empty {
+  margin: 0;
+}
+.account.admin .copy-line input {
+  max-width: none;
+  margin: 0;
+  font: 16px var(--text);
+}
+.admin-list {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--ink);
+  background: var(--panel);
+  list-style: none;
+}
+.admin-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 24px;
+  padding: 12px 14px;
+}
+.admin-list > li + li {
+  border-top: 1px solid var(--rule);
+}
+.admin-what {
+  flex: 1 1 320px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.admin-what p {
+  margin: 0;
+}
+.admin-name {
+  font: 20px/1.3 var(--lettering);
+  overflow-wrap: anywhere;
+}
+.admin [data-off] {
+  font-weight: 700;
+}
+.account .admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px 18px;
+  margin: 0;
+}
+.admin-actions button {
+  min-height: 28px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.admin-what blockquote {
+  margin: 10px 0 4px;
+  padding-left: 12px;
+  border-left: 1px solid var(--ink);
+  white-space: pre-wrap;
+}
+.admin-what blockquote footer {
+  color: var(--ink-soft);
+  font-size: 14px;
+  white-space: normal;
+}
+.account .admin-question label {
+  margin-bottom: 4px;
+}
+.account .admin-question form input {
+  max-width: none;
+  background: var(--desk);
+  font: 16px var(--text);
 }
 @media (max-width: 640px) {
   .kept div {

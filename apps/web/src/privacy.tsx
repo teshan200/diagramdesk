@@ -11,6 +11,7 @@ interface About {
   contact: string | null;
   backupDays: number;
   form: boolean;
+  reports: boolean;
 }
 interface Ways {
   email: boolean;
@@ -59,7 +60,7 @@ function WithoutServer() {
 }
 
 function WithServer({ about, ways }: { about: About; ways: Ways }) {
-  const { operator, contact, backupDays, form } = about;
+  const { operator, contact, backupDays, form, reports } = about;
   return (
     <>
       <p>
@@ -87,8 +88,14 @@ function WithServer({ about, ways }: { about: About; ways: Ways }) {
         </p>
         {form && (
           <p>
-            What you write in the <a href={`${BASE}about/`}>contact form</a> or a report, with your name and email address if you give them,
+            What you write in the <a href={`${BASE}about/`}>contact form</a>, with your name and email address if you give them,
             is sent as an email to whoever runs this site. It passes through a mail service and is not saved here.
+          </p>
+        )}
+        {reports && (
+          <p>
+            A report about a diagram, with your email address if you give it, goes to whoever runs this site and may be sent to them
+            as an email. This site keeps it until they have handled it, for 90 days at most.
           </p>
         )}
       </section>
@@ -98,7 +105,7 @@ function WithServer({ about, ways }: { about: About; ways: Ways }) {
         <dl className="kept">
           <Kept what="Email address">
             For signing in{ways.email && ", confirming your account and choosing a new password"}. Kept until you delete your
-            account. People you share with never see it.
+            account. People you share with never see it, but whoever runs this site can.
           </Kept>
           {ways.email && (
             <Kept what="Password">Kept in scrambled form only. Nobody can read it back, including whoever runs this site.</Kept>
@@ -119,7 +126,7 @@ function WithServer({ about, ways }: { about: About; ways: Ways }) {
           <Kept what="Connected apps">The name of each app you allow, and when. Kept until you disconnect it.</Kept>
           <Kept what="Takedowns and blocks">
             If whoever runs this site looks up, takes down or deletes a diagram of yours, or blocks your account, a note of what was
-            done, when and why. Kept for a year.
+            done, when, why and by whom. Kept for a year.
           </Kept>
         </dl>
         {ways.email && <p>A new account whose email address is not confirmed is deleted after about a week.</p>}

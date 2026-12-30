@@ -28,6 +28,8 @@ export interface AuthOptions {
   limited: boolean;
   onUserDeleted(id: string): void;
   isBlocked(user: string): boolean;
+  /** Addresses of the people who may open the admin page. */
+  admins?: string[];
   /** Reads how an app describes itself, from the address that is its id. Replaced in tests. */
   fetchAppDetails?: CimdOptions["fetchClientMetadataResource"];
 }
@@ -48,6 +50,8 @@ const SCOPE = "diagrams";
 const MINUTES = 60;
 /** Sign-ups that were never confirmed are deleted after this. */
 const UNCONFIRMED_DAYS = 7;
+/** Admins sign in again after this, so an old session on a lost computer cannot be used. */
+const ADMIN_HOURS = 12;
 const BLOCKED = "This account is blocked.";
 const THROWAWAY = "Temporary email addresses cannot be used here. Use one you will keep.";
 
@@ -77,7 +81,7 @@ const QUIET_TIME = 250;
 const LAST_MAIL = 10_000;
 
 export async function createAuth(given: AuthOptions) {
-  const { db, url, secret, sendMail, github, blockedDomains, limited, onUserDeleted, isBlocked } = given;
+  const { db, url, secret, sendMail, github, blockedDomains, limited, onUserDeleted, isBlocked, admins = [] } = given;
   const resource = `${url}/mcp`;
 
   const disconnect = (user: string, client: string | null) => disconnectApps(db, user, client);
@@ -354,6 +358,16 @@ export async function createAuth(given: AuthOptions) {
     async userId(headers: Headers): Promise<string | null> {
       const user = (await auth.api.getSession({ headers }))?.user.id;
       return user && !isBlocked(user) ? user : null;
+    },
+    isAdmin: (email: string) => admins.includes(email.toLowerCase()),
+    hasAdmins: admins.length > 0,
+    /** Whether this request comes from an admin who signed in not long ago. */
+    async admin(headers: Headers): Promise<{ id: string } | "nobody" | "other" | "stale"> {
+      const found = await auth.api.getSession({ headers });
+      if (!found || isBlocked(found.user.id)) return "nobody";
+      if (!found.user.emailVerified || !admins.includes(found.user.email.toLowerCase())) return "other";
+      if (Date.now() - found.session.createdAt.getTime() > ADMIN_HOURS * 60 * MINUTES * 1000) return "stale";
+      return { id: found.user.id };
     },
     ways: { email: Boolean(sendMail), github: Boolean(github) },
   };

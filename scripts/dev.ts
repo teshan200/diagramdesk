@@ -14,6 +14,8 @@ const api = await startServer({
   port: 0,
   url: "http://localhost:5173",
   outbox: [],
+  // Sign up with this address to see the admin page while developing.
+  admins: listFrom(process.env.ADMIN_EMAILS || "admin@example.org"),
   operator: process.env.OPERATOR || undefined,
   contact: process.env.CONTACT || undefined,
   messagesTo: "owner@example.org",

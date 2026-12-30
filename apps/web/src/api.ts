@@ -111,6 +111,8 @@ export const setLinks = (id: string, change: { public?: boolean; edit?: boolean 
   send<{ access: Access }>("POST", `sheets/${id}/links`, change).then(({ access }) => access);
 
 export interface Listed {
+  /** May open the admin page. */
+  admin?: boolean;
   sheets: ListedSheet[];
   /** In bytes, with the history of every diagram. */
   storage: { used: number; limit: number };

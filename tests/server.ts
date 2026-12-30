@@ -6,6 +6,7 @@ await startServer({
   database: ":memory:",
   port: 4173,
   outbox: [],
+  admins: ["admin@example.org"],
   operator: "Test Operator",
   contact: "privacy@example.org",
   messagesTo: "owner@example.org",
