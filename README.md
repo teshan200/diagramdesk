@@ -2,7 +2,7 @@
 
 An open-source editor for [PlantUML](https://plantuml.com) diagrams, where the code and the drawing stay connected.
 
-![A sequence diagram open in Diagram Desk, with one message selected in red](docs/editor.png)
+![A sequence diagram open in Diagram Desk, with one message selected in red and its tools above it](docs/editor.png)
 
 **[Open Diagram Desk](https://teshan200.github.io/diagramdesk/)**
 
@@ -22,15 +22,18 @@ Everything is drawn in your browser. No account is needed. A diagram goes to a s
 - When the code breaks, the last good drawing stays up and the broken line is named.
 - Suggestions as you type: words that fit the kind of diagram, your own shape names, arrows, colours and themes. `Ctrl+Space` opens them any time.
 - Insert buttons that match the kind of diagram you are drawing.
-- Starters for sequence, class, state, activity, component, use case, entity relation, C4, Azure and mind map diagrams.
+- Starters for sequence, class, state, activity, component, use case, ER, C4, Azure and mind map diagrams.
+- ER diagrams in two styles: tables joined by crow's foot lines, and the textbook style of Peter Chen with boxes, diamonds and ovals. In the second, click a shape to add an attribute, or to make it a key, weak, derived or multivalued.
 - C4 diagrams draw with the C4-PlantUML library, which is included. Their shapes can be clicked, renamed, connected and deleted like any other. AWS and other PlantUML libraries do not load yet.
 - 264 Azure icons, from Azure-PlantUML. Find one with `Ctrl+K` or by typing its name. The `!include` line it needs is added for you.
 - Export to SVG, PNG, `.puml` and PlantUML links.
 - Open a PlantUML link from plantuml.com, Kroki or your own server. The diagram is read from the link itself, so no site is contacted. The landing page also takes pasted code.
-- Sign in by email or GitHub to save diagrams to your account.
+- Sign in by email or GitHub to save diagrams to your account. Search, sort and copy them there, or download them all in one file.
+- Change your email address or password, and sign out your other devices. New passwords that are known from leaks are refused. To check that, the server sends 5 of the 40 characters of the scrambled password to Have I Been Pwned, never the password itself.
 - Share a saved sheet. Anyone can open a view link, and signed-in people can edit with an edit link. Changes appear live, and edits to the same line are shown side by side so nothing is lost.
 - Go back to an earlier version of a saved diagram, and see what changed in red.
 - Connect Claude or ChatGPT to your account. They can draw diagrams and change them while you watch.
+- Report a shared diagram. Whoever runs the site gets an admin page to read reports, take diagrams down and block accounts. Opening it takes a code from an authenticator app as well as signing in.
 
 Accounts, sharing and the connector need the server, so the GitHub Pages copy leaves them out.
 
