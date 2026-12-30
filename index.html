@@ -3,40 +3,198 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Diagram Desk: a drawing sheet for PlantUML</title>
-    <meta name="description" content="Change PlantUML in the code or on the drawing itself. Share a sheet by link, edit it together, or draw with Claude and ChatGPT. Free and open source." />
+    <title>Diagram Desk: draw UML, ER and C4 diagrams with PlantUML</title>
+    <meta name="description" content="Draw sequence, class, state, ER and C4 diagrams with your mouse or in PlantUML code. Edit them together, or ask Claude or ChatGPT over MCP. Free and open source." />
     <meta name="theme-color" content="#e6eae9" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#14191a" media="(prefers-color-scheme: dark)" />
     <link rel="icon" href="/diagramdesk/favicon.svg" type="image/svg+xml" />
     <link rel="preload" href="/diagramdesk/fonts/routed-gothic.ttf" as="font" type="font/ttf" crossorigin />
-    <script type="module" crossorigin src="/diagramdesk/assets/index-DD68o3Dj.js"></script>
-    <link rel="modulepreload" crossorigin href="/diagramdesk/assets/jsx-runtime-CyVSEXWv.js">
+    <script type="module" crossorigin src="/diagramdesk/assets/index-BqMwc9yL.js"></script>
+    <link rel="modulepreload" crossorigin href="/diagramdesk/assets/jsx-runtime-DEw4QA0E.js">
     <link rel="modulepreload" crossorigin href="/diagramdesk/assets/src-DFr87gnt.js">
-    <link rel="modulepreload" crossorigin href="/diagramdesk/assets/useDrawing-Bb4sLTQd.js">
-    <link rel="stylesheet" crossorigin href="/diagramdesk/assets/jsx-runtime-CpiAa964.css">
-    <link rel="stylesheet" crossorigin href="/diagramdesk/assets/index-CLO08-i9.css">
+    <link rel="modulepreload" crossorigin href="/diagramdesk/assets/useDrawing-vflAfnrx.js">
+    <link rel="modulepreload" crossorigin href="/diagramdesk/assets/useCopy-Cbalcv0W.js">
+    <link rel="modulepreload" crossorigin href="/diagramdesk/assets/CopyLine-wZVHz4Uh.js">
+    <link rel="stylesheet" crossorigin href="/diagramdesk/assets/jsx-runtime-BYqUHvjN.css">
+    <link rel="stylesheet" crossorigin href="/diagramdesk/assets/index-CJccEL-0.css">
   </head>
   <body class="landing">
     <header class="top">
       <p class="wordmark">Diagram Desk</p>
       <nav aria-label="Site">
+        <a href="#mcp" class="wide-only">Claude and ChatGPT</a>
         <a href="https://github.com/teshan200/diagramdesk">Source code</a>
       </nav>
     </header>
 
     <main>
       <section class="opening">
-        <h1>A drawing sheet for PlantUML</h1>
+        <hgroup>
+          <h1>Draw UML, ER and C4 diagrams</h1>
+          <p>By hand, in code, or by asking Claude or ChatGPT</p>
+        </hgroup>
         <div class="opening-text">
           <p>
-            Change the code or the drawing, and the other follows. Click an arrow or a box to reach the line
-            that made it. Free and open source. No account needed.
+            Change the drawing or its PlantUML code, and the other follows. Claude and ChatGPT connect over MCP, to a
+            copy with a server that you run yourself. Free and open source, and no account needed.
           </p>
-          <a class="action" href="edit/">Open the editor</a>
+          <p class="opening-actions">
+            <a class="action" href="edit/">Open the editor</a>
+            <a class="action second" href="#mcp">Ask Claude or ChatGPT</a>
+          </p>
         </div>
       </section>
 
+      <section class="kinds on-paper" aria-labelledby="kinds-title">
+        <div>
+          <h2 id="kinds-title">What you can draw</h2>
+          <p>Pick one to try it below.</p>
+        </div>
+        <a href="edit/" data-sample="sequence" aria-current="true"><img src="/diagramdesk/samples/kind-sequence.svg" alt="" width="90" height="79" /><span>Sequence</span></a>
+        <a href="edit/" data-sample="class"><img src="/diagramdesk/samples/kind-class.svg" alt="" width="90" height="73" /><span>Class</span></a>
+        <a href="edit/" data-sample="state"><img src="/diagramdesk/samples/kind-state.svg" alt="" width="70" height="77" /><span>State</span></a>
+        <a href="edit/" data-sample="activity"><img src="/diagramdesk/samples/kind-activity.svg" alt="" width="82" height="96" /><span>Activity</span></a>
+        <a href="edit/" data-sample="component"><img src="/diagramdesk/samples/kind-component.svg" alt="" width="86" height="85" /><span>Component</span></a>
+        <a href="edit/" data-sample="usecase"><img src="/diagramdesk/samples/kind-usecase.svg" alt="" width="84" height="93" /><span>Use case</span></a>
+        <a href="edit/" data-sample="er"><img src="/diagramdesk/samples/kind-er.svg" alt="" width="41" height="75" /><span>ER (crow's foot)</span></a>
+        <a href="edit/" data-sample="chen"><img src="/diagramdesk/samples/kind-chen.svg" alt="" width="90" height="93" /><span>ER (Chen)</span></a>
+        <a href="edit/" data-sample="c4"><img src="/diagramdesk/samples/kind-c4.svg" alt="" width="45" height="96" /><span>C4</span></a>
+        <a href="edit/" data-sample="azure"><img src="/diagramdesk/samples/kind-azure.svg" alt="" width="45" height="96" /><span>Azure</span></a>
+        <a href="edit/" data-sample="mindmap"><img src="/diagramdesk/samples/kind-mindmap.svg" alt="" width="90" height="84" /><span>Mind map</span></a>
+      </section>
+
       <section id="bench" aria-label="Live example"></section>
+
+      <section class="asked" id="mcp" aria-labelledby="mcp-title">
+        <div class="asked-head">
+          <h2 id="mcp-title">Ask Claude or ChatGPT to draw it</h2>
+          <div>
+            <p>
+              Diagram Desk has an MCP server, so AI apps can use it. Connect Claude or ChatGPT once, then ask in your own words.
+              It draws in your account, on the same sheets you edit by hand.
+            </p>
+            <p>
+              This copy of the site has no server, so apps cannot connect to it.
+              <a href="https://github.com/teshan200/diagramdesk/blob/main/docs/sharing.md#running-it">Run your own copy</a> to use this.
+            </p>
+          </div>
+        </div>
+
+        <div class="asked-frame">
+          <div class="asked-bar">
+            <p>Pick a request to see what was drawn.</p>
+            <p>The cinema is made up. The tools and their answers are real.</p>
+          </div>
+          <fieldset>
+            <legend class="visually-hidden">What you ask</legend>
+            <ol>
+              <li>
+                <input type="radio" name="asked" id="asked-1" aria-describedby="answer-1" />
+                <label for="asked-1">Draw how someone books a cinema seat.</label>
+                <div id="answer-1">
+                  <code>create_diagram</code>
+                  <p>Saved "Cinema seat" as revision&nbsp;1. Only this account can open it.</p>
+                </div>
+              </li>
+              <li>
+                <input type="radio" name="asked" id="asked-2" aria-describedby="answer-2" checked />
+                <label for="asked-2">Hold the seat for ten minutes while they pay.</label>
+                <div id="answer-2">
+                  <code>update_diagram</code>
+                  <p>Saved "Cinema seat" as revision 2.</p>
+                </div>
+              </li>
+              <li>
+                <input type="radio" name="asked" id="asked-3" aria-describedby="answer-3" />
+                <label for="asked-3">And if they do not pay in time?</label>
+                <div id="answer-3">
+                  <code>update_diagram</code>
+                  <p class="wrong">
+                    Not saved, because the code has a mistake.<br />Line 15: not valid PlantUML
+                    <code>&gt; elseif Too late</code>
+                  </p>
+                  <code>update_diagram</code>
+                  <p>Saved "Cinema seat" as revision 3.</p>
+                </div>
+              </li>
+              <li>
+                <input type="radio" name="asked" id="asked-4" aria-describedby="answer-4" />
+                <label for="asked-4">Now draw the tables this needs.</label>
+                <div id="answer-4">
+                  <code>create_diagram</code>
+                  <p>Saved "Cinema tables" as revision&nbsp;1. Only this account can open it.</p>
+                </div>
+              </li>
+            </ol>
+          </fieldset>
+          <div class="asked-sheet on-paper">
+            <figure id="drawn-1">
+              <img src="/diagramdesk/samples/asked-1.svg" alt="A visitor picks seat F7. The cinema site asks the seats database if it is free. The visitor pays and gets a ticket." width="305" height="301" loading="lazy" />
+              <figcaption><span><small>Drawing</small>Cinema seat</span><span><small>Type</small>Sequence</span><span><small>Revision</small>1</span></figcaption>
+            </figure>
+            <figure id="drawn-2">
+              <img src="/diagramdesk/samples/asked-2.svg" alt="The same drawing with one new message in red: Hold F7 for 10 minutes." width="402" height="337" loading="lazy" />
+              <figcaption><span><small>Drawing</small>Cinema seat</span><span><small>Type</small>Sequence</span><span><small>Revision</small>2</span></figcaption>
+            </figure>
+            <figure id="drawn-3">
+              <img src="/diagramdesk/samples/asked-3.svg" alt="Paying is now one of two cases. In the other, too late, two messages are red: Release F7, and F7 is free again." width="430" height="484" loading="lazy" />
+              <figcaption><span><small>Drawing</small>Cinema seat</span><span><small>Type</small>Sequence</span><span><small>Revision</small>3</span></figcaption>
+            </figure>
+            <figure id="drawn-4">
+              <img src="/diagramdesk/samples/asked-4.svg" alt="Three tables. A visitor has many bookings, and a seat has many bookings." width="364" height="295" loading="lazy" />
+              <figcaption><span><small>Drawing</small>Cinema tables</span><span><small>Type</small>ER (crow's foot)</span><span><small>Revision</small>1</span></figcaption>
+            </figure>
+          </div>
+        </div>
+
+        <div class="asked-more">
+          <dl class="points">
+            <div>
+              <dt>Watch it change</dt>
+              <dd>Keep the sheet open while you chat. What the app changed turns red, for you and for everyone watching.</dd>
+            </div>
+            <div>
+              <dt>Mistakes are not saved</dt>
+              <dd>The PlantUML engine checks the code first. If a line is wrong, the app is told which one and can try again.</dd>
+            </div>
+            <div>
+              <dt>See it in the chat too</dt>
+              <dd>The drawing appears in the conversation, in apps that can show it. Click a shape there to say which one you mean.</dd>
+            </div>
+            <div>
+              <dt>You stay in charge</dt>
+              <dd>
+                A connected app cannot delete or share a diagram. You can go back to an earlier version, and disconnect the app at
+                any time. Diagram Desk has no AI of its own.
+              </dd>
+            </div>
+          </dl>
+          <div>
+            <dl class="plate on-paper">
+              <div>
+                <dt>MCP server</dt>
+                <dd>At /mcp on your own copy. This one has none.</dd>
+              </div>
+              <div>
+                <dt>Tools</dt>
+                <dd>
+                  <code>create_diagram</code> <code>update_diagram</code> <code>get_diagram</code> <code>list_diagrams</code>
+                  <code>check_diagram</code> <code>get_syntax_guide</code>
+                </dd>
+              </div>
+              <div>
+                <dt>Made for</dt>
+                <dd>Claude, Claude Code, and ChatGPT in Business, Enterprise and Edu workspaces</dd>
+              </div>
+              <div>
+                <dt>Sign-in</dt>
+                <dd>Your Diagram Desk account, in the browser. There is no key to copy.</dd>
+              </div>
+            </dl>
+            <a class="action" href="https://github.com/teshan200/diagramdesk/blob/main/docs/connector.md">Read about the connector</a>
+          </div>
+        </div>
+      </section>
 
       <section class="moves" aria-labelledby="moves-title">
         <div>
@@ -44,6 +202,7 @@
           <p>
             Everything you do on the drawing becomes ordinary PlantUML, and one undo takes it back. These work in the
             <a href="edit/">editor</a>. Activity diagrams and mind maps can only be changed in the code for now.
+            Gantt charts, timing diagrams and JSON work that way too.
           </p>
         </div>
         <table>
@@ -69,7 +228,7 @@
             These need the Diagram Desk server, which this copy of the site does not have.
             <a href="https://github.com/teshan200/diagramdesk/blob/main/docs/sharing.md">Run your own copy</a> to use them.
           </p>
-          <dl>
+          <dl class="points">
             <div>
               <dt>Keep your diagrams</dt>
               <dd>
@@ -94,38 +253,13 @@
                 restore it if you want it back.
               </dd>
             </div>
-            <div>
-              <dt>Draw with Claude or ChatGPT</dt>
-              <dd>
-                Connect one to your account and ask for a diagram or a change. Code with a mistake is not saved, and you can
-                disconnect it at any time.
-              </dd>
-            </div>
           </dl>
         </div>
         <figure class="on-paper">
-          <blockquote>Before renewing a loan, check that nobody is waiting for the book.</blockquote>
+          <p><small>History</small>Version 4, compared with the version before it</p>
           <img src="/diagramdesk/samples/revision.svg" alt="Sequence diagram of renewing a library book. Two new messages are red: Is anyone waiting? and No." width="325" height="329" />
-          <figcaption>Asked in a chat, drawn on the sheet. What changed is red on every open copy.</figcaption>
+          <figcaption>What is new in version 4 is red.</figcaption>
         </figure>
-      </section>
-
-      <section class="register" aria-labelledby="register-title">
-        <h2 id="register-title">Eleven kinds of drawing to start from</h2>
-        <p>Each was drawn by the PlantUML engine from a few lines of code. Pick one to put it on the sheet above.</p>
-        <div class="contact on-paper">
-          <a href="edit/" data-sample="sequence"><img src="/diagramdesk/samples/sequence.svg" alt="" width="471" height="451" /><span>Sequence</span></a>
-          <a href="edit/" data-sample="c4"><img src="/diagramdesk/samples/c4.svg" alt="" width="571" height="599" /><span>C4</span></a>
-          <a href="edit/" data-sample="azure"><img src="/diagramdesk/samples/azure.svg" alt="" width="371" height="520" /><span>Azure</span></a>
-          <a href="edit/" data-sample="class"><img src="/diagramdesk/samples/class.svg" alt="" width="327" height="317" /><span>Class</span></a>
-          <a href="edit/" data-sample="state"><img src="/diagramdesk/samples/state.svg" alt="" width="397" height="399" /><span>State</span></a>
-          <a href="edit/" data-sample="component"><img src="/diagramdesk/samples/component.svg" alt="" width="369" height="302" /><span>Component</span></a>
-          <a href="edit/" data-sample="activity"><img src="/diagramdesk/samples/activity.svg" alt="" width="247" height="302" /><span>Activity</span></a>
-          <a href="edit/" data-sample="usecase"><img src="/diagramdesk/samples/usecase.svg" alt="" width="282" height="207" /><span>Use case</span></a>
-          <a href="edit/" data-sample="mindmap"><img src="/diagramdesk/samples/mindmap.svg" alt="" width="319" height="186" /><span>Mind map</span></a>
-          <a href="edit/" data-sample="er"><img src="/diagramdesk/samples/er.svg" alt="" width="293" height="230" /><span>ER (crow's foot)</span></a>
-          <a href="edit/" data-sample="chen"><img src="/diagramdesk/samples/chen.svg" alt="" width="587" height="344" /><span>ER (Chen)</span></a>
-        </div>
       </section>
 
       <section class="own" aria-labelledby="own-title">
@@ -143,7 +277,7 @@
         <p><span>Drawing</span>Diagram Desk</p>
         <p><span>Licence</span><a href="https://github.com/teshan200/diagramdesk/blob/main/LICENSE">MIT</a></p>
         <p><span>Drawn by</span><a href="about/">Teshan Pamodya</a></p>
-        <p class="independent">Uses the PlantUML engine. An independent project, not affiliated with PlantUML. <a href="about/">About and contact</a> <a href="privacy/">Privacy</a> <a href="terms/">Terms</a></p>
+        <p class="independent">Uses the PlantUML engine. An independent project, not affiliated with PlantUML, Anthropic or OpenAI. <a href="about/">About and contact</a> <a href="privacy/">Privacy</a> <a href="terms/">Terms</a></p>
         <a class="action" href="edit/">Open the editor</a>
       </footer>
     </main>
