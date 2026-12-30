@@ -16,6 +16,9 @@ export function directives(source: string): string[] {
   return found;
 }
 
+/** A legend goes on below only when nothing but its position follows the word. */
+export const opensLegend = (line: string) => /^\s*legend(?:\s+(?:left|right|top|bottom|center))*\s*$/i.test(line);
+
 /** Leaves out everything between `/'` and `'/`. */
 export function withoutComments(source: string): string {
   let kept = "";

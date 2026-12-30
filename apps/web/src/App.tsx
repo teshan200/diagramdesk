@@ -1,4 +1,4 @@
-import { addPart, azureInsert, azureServices, detectType, diffLines, fullName, insertLines, insertsFor, starters, typeInText, typeNames, type Insert } from "@diagramdesk/puml";
+import { addPart, azureInsert, azureServices, detectType, diffLines, fullName, insertLines, insertsFor, starters, typeInText, typeNames, typeWords, type Insert } from "@diagramdesk/puml";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { BASE, hasServer, reportLink, saveToAccount, signInAndReturn, whoAmI, type Account, type OpenedSheet } from "./api.ts";
 import { ClashDialog } from "./ClashDialog.tsx";
@@ -228,7 +228,7 @@ export function App({ opened }: { opened: OpenedSheet | null }) {
         : starters.map((starter): Command => ({
             label: `New ${typeInText(starter.type)}${starter.type === "mindmap" ? "" : " diagram"}`,
             detail: starter.name,
-            also: "start example",
+            also: `start example ${typeWords(starter.type)}`,
             run: () => replaceSheet(starter.name, starter.source),
           }))),
       hasServer && { label: "Connect Claude or ChatGPT", also: "mcp ai assistant", run: () => location.assign(`${BASE}connect/`) },

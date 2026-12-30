@@ -51,7 +51,7 @@ test("every sample on the page is a starter, and the count is right", async ({ p
   await page.goto("/");
   const kinds = await page.locator("[data-sample]").evaluateAll((links) => links.map((link) => (link as HTMLElement).dataset.sample));
   expect(kinds.toSorted()).toEqual(starters.map(({ type }) => type as string).toSorted());
-  const words = ["Eight", "Nine", "Ten", "Eleven"];
+  const words = ["Eight", "Nine", "Ten", "Eleven", "Twelve"];
   await expect(page.getByRole("heading", { name: `${words[kinds.length - 8]} kinds of drawing` })).toBeVisible();
 });
 

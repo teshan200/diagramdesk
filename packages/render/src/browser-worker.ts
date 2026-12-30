@@ -1,5 +1,5 @@
 /** Runs inside a Web Worker. Text is measured with the visitor's own fonts. */
-import { linkLibraries, useShippedLibraries } from "@diagramdesk/puml";
+import { linkShapes, useShippedLibraries } from "@diagramdesk/puml";
 import { offerLibraries, type Library } from "./library.ts";
 import { MiniDocument, MiniSerializer, type MeasureText } from "./mini-dom.ts";
 
@@ -46,7 +46,7 @@ addEventListener("message", (event: MessageEvent<{ id: number; source: string; d
   const { id, source, dark } = event.data;
   renderToString(
     useShippedLibraries(source).split(/\r\n|\r|\n/),
-    (svg) => postMessage({ id, svg: linkLibraries(svg, source) }),
+    (svg) => postMessage({ id, svg: linkShapes(svg, source) }),
     (error) => postMessage({ id, error: String(error) }),
     { dark },
   );

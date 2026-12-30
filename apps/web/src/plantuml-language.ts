@@ -1,7 +1,7 @@
 import { StreamLanguage, type StreamParser } from "@codemirror/language";
 
 const keywords =
-  /^(?:abstract|activate|actor|agent|alt|artifact|as|autonumber|boundary|box|break|class|cloud|collections|component|control|create|critical|database|deactivate|destroy|detach|direction|else|elseif|end|endif|endwhile|entity|enum|fork|frame|group|hide|if|interface|is|left|legend|loop|namespace|node|note|object|of|opt|over|package|par|participant|partition|queue|ref|repeat|return|right|show|skinparam|split|start|state|stop|storage|then|title|to|together|usecase|while)\b/i;
+  /^(?:abstract|activate|actor|agent|alt|artifact|as|autonumber|boundary|box|break|class|cloud|collections|component|control|create|critical|database|deactivate|destroy|detach|direction|else|elseif|end|endif|endwhile|entity|enum|fork|frame|group|hide|if|interface|is|left|legend|loop|namespace|node|note|object|of|opt|over|package|par|participant|partition|queue|ref|relationship|repeat|return|right|show|skinparam|split|start|state|stop|storage|then|title|to|together|usecase|while)\b/i;
 
 const libraryWords = /^(?:(?:Person|System|Container|Component|Node|Deployment_Node|\w*Boundary)(?:Db|Queue)?(?:_\w+)?|(?:Bi)?Rel\w*|Lay_\w+|(?:SHOW|HIDE|LAYOUT)_\w+|Azure?[A-Z]\w*)(?=\()/;
 

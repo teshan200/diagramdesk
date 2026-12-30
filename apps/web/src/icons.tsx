@@ -23,6 +23,9 @@ const paths: Record<InsertIcon, string> = {
   entity: "M3.5 3.5h13v13h-13zM3.5 7.5h13M7.5 7.5v9",
   relation: "M2.5 10h15M4.5 7v6M6.5 7v6M12.5 10l5-4M12.5 10l5 4",
   branch: "M2.5 10h4M6.5 4.5v11M6.5 4.5h11M6.5 10h11M6.5 15.5h11",
+  rectangle: "M2.5 5.5h15v9h-15z",
+  join: "M1.5 10l3.5-3.5L8.5 10 5 13.5zM8.5 10h4M12.5 6.5h6v7h-6z",
+  subtype: "M10 2.5v15M5.5 6.5v4a4.5 4.5 0 0 0 9 0v-4",
 };
 
 export function Icon({ name }: { name: InsertIcon }) {

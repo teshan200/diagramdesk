@@ -37,7 +37,8 @@ describe.each(linked.map((starter) => [starter.type, starter.source] as const))(
       }
     }
   });
-  test("every kind of arrow connects two parts without adding a part", async () => {
+  // Chen has its own rules for this. See chen.test.ts.
+  test.skipIf(type === "chen")("every kind of arrow connects two parts without adding a part", async () => {
     const before = await draw(source);
     for (const { code } of arrowsFor(type)) {
       const result = done(connectParts(source, type, before.names[0]!, before.names.at(-1)!, code));

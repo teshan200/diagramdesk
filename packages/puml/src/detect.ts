@@ -8,7 +8,8 @@ export const typeNames = {
   activity: "Activity",
   component: "Component",
   usecase: "Use case",
-  er: "Entity relation",
+  er: "ER (crow's foot)",
+  chen: "ER (Chen)",
   c4: "C4",
   azure: "Azure",
   mindmap: "Mind map",
@@ -20,8 +21,11 @@ export type DiagramType = keyof typeof typeNames;
 /** These get their shapes from a library, by calls such as `System(shop, "Shop")`. */
 export const hasCalls = (type: DiagramType) => type === "c4" || type === "azure";
 
-/** The name of a type inside a sentence. C4 and Azure are names of their own. */
-export const typeInText = (type: DiagramType) => (hasCalls(type) ? typeNames[type] : typeNames[type].toLowerCase());
+/** The name of a type inside a sentence. Some hold names of their own, which keep their capitals. */
+export const typeInText = (type: DiagramType) => (/^(?:c4|azure|er|chen)$/.test(type) ? typeNames[type] : typeNames[type].toLowerCase());
+
+/** Other words people look for when they want one of these. */
+export const typeWords = (type: DiagramType) => (type === "er" || type === "chen" ? "entity relationship erd database" : "");
 
 // Only one way to read any row of dashes, or a long row would take ages.
 const turn = "(?:left|right|up|down|[lrud])";
@@ -43,7 +47,7 @@ const rules: [DiagramType, RegExp][] = [
 
 export function detectType(source: string): DiagramType {
   const start = /^[ \t]*@start(\w+)/m.exec(source)?.[1]?.toLowerCase();
-  if (start === "mindmap") return "mindmap";
+  if (start === "mindmap" || start === "chen") return start;
   if (start && start !== "uml") return "other";
   if (directives(source).some((line) => /^\s*!include(?:url)?\s.*\bC4(?:_\w+)?(?:\.puml|>)\s*$/i.test(line))) return "c4";
   const lines = withoutComments(source)

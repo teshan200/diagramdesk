@@ -1,13 +1,11 @@
 import { readCall } from "./c4.ts";
+import { chenColour, deleteChen, deleteChenJoin, setChenColour } from "./chen.ts";
 import { hasCalls, type DiagramType } from "./detect.ts";
-import {
-  cleanText, endOf, findDeclaration, findId, isDisplayText, messageLength, reference, refuse, type EditResult,
-} from "./edit.ts";
+import { findDeclaration, findId, isDisplayText, messageLength, reference } from "./edit.ts";
+import { cleanText, endOf, indentOf, LAST_PART, MADE_ELSEWHERE, refuse, type Deleted, type EditResult, type Target } from "./result.ts";
 import { codeLines, readDeclaration, scanLine } from "./scan.ts";
 
 /** Colour, notes and deleting: what the tools beside a shape do besides naming and connecting. */
-
-export type Target = { kind: "part"; name: string } | { kind: "arrow"; line: number };
 
 export interface Colour {
   label: string;
@@ -29,8 +27,6 @@ const strokes: Colour[] = [
   { label: "Grey", code: "#7A8587" },
 ];
 export const coloursFor = (kind: Target["kind"]): Colour[] => (kind === "part" ? fills : strokes);
-
-const MADE_ELSEWHERE = "This is made by the code around it. Change it there.";
 
 /** Blanks out quoted and bracketed text, so that what is left is only syntax. */
 const mask = (line: string) => line.replace(/"[^"]*"|\[[^\]]*\]|\([^()]*\)|<<.*?>>/g, (text) => "_".repeat(text.length));
@@ -56,6 +52,7 @@ const isNamedNote = (lines: string[], id: string) =>
 
 /** The colour the code gives something. Null for the usual one, undefined when it cannot have one. */
 export function colourOf(source: string, type: DiagramType, target: Target): string | null | undefined {
+  if (type === "chen") return chenColour(source, target);
   const lines = source.split("\n");
   if (target.kind === "arrow") {
     const stroke = strokeOn(lines[target.line] ?? "", type);
@@ -94,8 +91,6 @@ function declare(type: DiagramType, raw: string): string | null {
   }
 }
 
-const indentOf = (line: string) => /^\s*/.exec(line)![0];
-
 function setFill(line: string, colour: string | null): string | null {
   const old = fillOn(line);
   if (old) {
@@ -112,6 +107,7 @@ function setFill(line: string, colour: string | null): string | null {
 }
 
 export function setColour(source: string, type: DiagramType, target: Target, colour: string | null): EditResult {
+  if (type === "chen") return setChenColour(source, target, colour);
   const lines = source.split("\n");
   if (target.kind === "arrow") {
     const line = lines[target.line] ?? "";
@@ -183,7 +179,11 @@ function mentionedBefore(lines: string[], type: DiagramType, at: number, id: str
   return [...found.values()];
 }
 
+/** Every kind of diagram with arrows takes notes, except Chen. */
+export const takesNotes = (type: DiagramType) => type !== "chen";
+
 export function addNote(source: string, type: DiagramType, target: Target, words: string): EditResult {
+  if (!takesNotes(type)) return refuse("PlantUML has no notes in this kind of diagram.");
   const text = cleanText(words);
   if (!text) return refuse("Write something for the note.");
   const lines = source.split("\n");
@@ -200,8 +200,6 @@ export function addNote(source: string, type: DiagramType, target: Target, words
   lines.splice(at, 0, `note ${type === "sequence" ? "over" : "right of"} ${raw} : ${text}`);
   return { source: lines.join("\n"), line: at };
 }
-
-export type Deleted = { source: string; line: number; arrows: number; notes: number } | { refused: string };
 
 const noteStart = /^\s*(?:[hr]?note|ref)\b/i;
 const holdsMembers = /^\s*(?:abstract|static|class|interface|enum|annotation|object|entity|map|json)\b/i;
@@ -246,7 +244,7 @@ function takeOut(lines: string[], type: DiagramType, gone: Set<number>, id: stri
       const later = lines.slice(i + 1).some((line, k) => !gone.has(i + 1 + k) && /^\s*return\b/i.test(line));
       return later && (/\+\+/.test(lines[i]!) || /^\s*return\b/i.test(lines[next] ?? ""));
     });
-    if (answered) return refuse('A "return" further down answers this message. Delete both in the code.') as Deleted;
+    if (answered) return refuse('A "return" further down answers this message. Delete both in the code.');
   }
   const kept = (i: number) => !gone.has(i);
   const stillThere = new Set(
@@ -271,7 +269,7 @@ function takeOut(lines: string[], type: DiagramType, gone: Set<number>, id: stri
     }
   }
   const isEmpty = !result.some((text) => text.trim() && !/^\s*(?:['@!}]|(?:SHOW|HIDE|LAYOUT)_|skinparam\b|title\b|left to right\b|top to bottom\b|hide\b)/i.test(text));
-  if (isEmpty) return refuse("This is the last part, and a drawing cannot be empty.") as Deleted;
+  if (isEmpty) return refuse(LAST_PART);
   return {
     source: result.join("\n"),
     line,
@@ -294,27 +292,29 @@ function noteAt(lines: string[], line: number): number | null {
 export const isNote = (name: string) => /(?:^|\.)GMN\d+$/.test(name);
 
 export function deleteArrow(source: string, type: DiagramType, line: number): Deleted {
+  if (type === "chen") return deleteChenJoin(source, line);
   const lines = source.split("\n");
   const text = lines[line] ?? "";
   const gone = new Set<number>();
   if (type === "sequence" && /^\s*return\b/i.test(text)) gone.add(line);
   else if (scanLine(text, type).hasArrow) addRange(gone, line, line + messageLength(lines, line) - 1);
-  else return refuse(MADE_ELSEWHERE) as Deleted;
+  else return refuse(MADE_ELSEWHERE);
   return takeOut(lines, type, gone, null);
 }
 
 /** Deletes a part with its arrows and notes. `line` is where the drawing says it comes from. */
 export function deletePart(source: string, type: DiagramType, qualified: string, line: number): Deleted {
+  if (type === "chen") return deleteChen(source, qualified);
   const lines = source.split("\n");
   const gone = new Set<number>();
   if (isNote(qualified)) {
     const start = noteAt(lines, line);
-    if (start === null) return refuse(MADE_ELSEWHERE) as Deleted;
+    if (start === null) return refuse(MADE_ELSEWHERE);
     addRange(gone, start, noteEnd(lines, start));
     return takeOut(lines, type, gone, null);
   }
   const id = findId(lines, type, qualified);
-  if (id === null) return refuse(MADE_ELSEWHERE) as Deleted;
+  if (id === null) return refuse(MADE_ELSEWHERE);
   const code = codeLines(lines);
   for (let i = 0; i < lines.length; i++) {
     if (!code[i] || gone.has(i)) continue;
@@ -325,7 +325,7 @@ export function deletePart(source: string, type: DiagramType, qualified: string,
     if (declared?.id.text === id) {
       const end = mask(text).includes("{") ? blockEnd(lines, i) : i;
       const inside = lines.slice(i + 1, end).some((inner) => inner.trim());
-      if (inside && !holdsMembers.test(text)) return refuse("Other parts sit inside this one. Delete those first, or do it in the code.") as Deleted;
+      if (inside && !holdsMembers.test(text)) return refuse("Other parts sit inside this one. Delete those first, or do it in the code.");
       addRange(gone, i, end);
     } else if (scanned.hasArrow) {
       addRange(gone, i, i + messageLength(lines, i) - 1);
@@ -343,7 +343,7 @@ export function deletePart(source: string, type: DiagramType, qualified: string,
         const rest = list.split(",").map((name) => name.trim()).filter((name) => name.replace(/^"|"$/g, "") !== id);
         return rest.length ? ` ${word} ${rest.join(", ")}` : "";
       });
-    } else return refuse(`Line ${i + 1} also uses this. Delete it in the code.`) as Deleted;
+    } else return refuse(`Line ${i + 1} also uses this. Delete it in the code.`);
   }
   return takeOut(lines, type, gone, id);
 }

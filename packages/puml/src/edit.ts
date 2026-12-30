@@ -1,11 +1,9 @@
 import { arrowEnds, arrowText, readCall } from "./c4.ts";
+import { chenArrows, chenCount, chenName, chenStrokes, connectChen, renameChen, setChenCount } from "./chen.ts";
 import type { DiagramType } from "./detect.ts";
+import { cleanText, endOf, refuse, type ArrowKind, type EditResult } from "./result.ts";
 import { codeLines, readDeclaration, scanLine, type Name } from "./scan.ts";
 
-/** The outcome of an action on the drawing: new code, or the reason it cannot be done. */
-export type EditResult = { source: string; line: number } | { refused: string };
-
-export const refuse = (refused: string): EditResult => ({ refused });
 const plainName = /^[\p{L}_][\p{L}\p{N}_]*$/u;
 const quote = (text: string) => `"${text}"`;
 
@@ -42,12 +40,9 @@ export function isDisplayText(names: Name[], at: number) {
   return names[at]!.raw !== names[at]!.text && (names[at + 1]?.text === "as" || names[at - 1]?.text === "as");
 }
 
-export function cleanText(text: string) {
-  return text.replace(/\s*[\r\n]+\s*/g, " ").trim();
-}
-
 /** The editable text of a part, exactly as the code has it. */
 export function partName(source: string, type: DiagramType, qualified: string): string | null {
+  if (type === "chen") return chenName(source, qualified);
   const lines = source.split("\n");
   const id = findId(lines, type, qualified);
   if (id === null) return null;
@@ -55,6 +50,7 @@ export function partName(source: string, type: DiagramType, qualified: string): 
 }
 
 export function renamePart(source: string, type: DiagramType, qualified: string, newText: string): EditResult {
+  if (type === "chen") return renameChen(source, qualified, newText);
   const text = cleanText(newText);
   if (!text) return refuse("A name cannot be empty.");
   if (/["[\]():]/.test(text)) return refuse('A name cannot contain quotes, brackets or ":".');
@@ -104,6 +100,7 @@ export function renamePart(source: string, type: DiagramType, qualified: string,
 
 /** The text on an arrow. Null when the line is not one that can carry a label. */
 export function arrowLabel(source: string, type: DiagramType, line: number): string | null {
+  if (type === "chen") return chenCount(source, line);
   const text = source.split("\n")[line] ?? "";
   const reply = type === "sequence" && /^\s*return\b\s*(.*)$/i.exec(text);
   if (reply) return reply[1]!;
@@ -115,6 +112,7 @@ export function arrowLabel(source: string, type: DiagramType, line: number): str
 }
 
 export function setArrowLabel(source: string, type: DiagramType, line: number, newText: string): EditResult {
+  if (type === "chen") return setChenCount(source, line, newText);
   if (arrowLabel(source, type, line) === null) return refuse("This line cannot carry a label.");
   const lines = source.split("\n");
   const old = lines[line]!;
@@ -134,11 +132,6 @@ export function setArrowLabel(source: string, type: DiagramType, line: number, n
     lines[line] = text ? `${start} : ${text}` : start;
   }
   return { source: lines.join("\n"), line };
-}
-
-export interface ArrowKind {
-  label: string;
-  code: string;
 }
 
 const plainArrow: ArrowKind = { label: "Arrow", code: "-->" };
@@ -164,6 +157,7 @@ const arrows: Record<DiagramType, ArrowKind[]> = {
     { label: "One to one", code: "||--||" },
     { label: "Many to many", code: "}o--o{" },
   ],
+  chen: chenStrokes,
   c4: [
     { label: "One way", code: "Rel" },
     { label: "Both ways", code: "BiRel" },
@@ -174,6 +168,9 @@ const arrows: Record<DiagramType, ArrowKind[]> = {
   other: [plainArrow],
 };
 export const arrowsFor = (type: DiagramType): ArrowKind[] => arrows[type];
+/** The arrows that can join these two parts. */
+export const arrowsBetween = (source: string, type: DiagramType, from: string, to: string): ArrowKind[] =>
+  type === "chen" ? chenArrows(source, from, to) : arrowsFor(type);
 
 /** How other lines should refer to a part, such as `Desk`, `[Logger]` or `"Web App"`. */
 export function reference(lines: string[], type: DiagramType, qualified: string): string | null {
@@ -189,15 +186,8 @@ export function reference(lines: string[], type: DiagramType, qualified: string)
   return null;
 }
 
-/** Where a new last line goes. */
-export function endOf(lines: string[]): number {
-  let at = lines.findIndex((line) => /^\s*@end/.test(line));
-  if (at < 0) at = lines.length;
-  while (at > 0 && !lines[at - 1]!.trim()) at--;
-  return at;
-}
-
 export function connectParts(source: string, type: DiagramType, from: string, to: string, arrow: string): EditResult {
+  if (type === "chen") return connectChen(source, from, to, arrow);
   const lines = source.split("\n");
   const start = reference(lines, type, from);
   const end = reference(lines, type, to);

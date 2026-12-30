@@ -1,5 +1,6 @@
 import { azureServices, fullName, missingIncludes } from "./azure.ts";
 import { c4Level, type C4Level } from "./c4.ts";
+import { blockAround, chenStrokes, marksFor, readChen, shapesIn } from "./chen.ts";
 import { detectType, type DiagramType } from "./detect.ts";
 import { arrowsFor } from "./edit.ts";
 import { codeLines, readDeclaration, scanLine } from "./scan.ts";
@@ -109,6 +110,7 @@ const starts: Record<DiagramType, Suggestion[]> = {
     direction,
   ],
   er: [body("entity", "Table"), word("note", "Note"), direction],
+  chen: [body("entity", "Box with attributes"), body("relationship", "Diamond between boxes"), direction],
   c4: [],
   azure: [body("rectangle", "Border around parts"), ...boxes, word("note", "Note"), direction],
   mindmap: [],
@@ -153,7 +155,7 @@ function azureWords(source: string, typed: string): Suggestion[] {
 const anything: Suggestion[] = [
   ...starts.sequence.slice(0, 2),
   body("class", "Class diagram"),
-  body("entity", "Entity relation diagram"),
+  body("entity", "ER diagram"),
   word("state", "State diagram"),
   word("usecase", "Use case diagram"),
   word("component", "Component diagram"),
@@ -253,19 +255,23 @@ export function suggest(source: string, line: number, column: number, asked = fa
   if (isBlank || /^\s*@\w*$/.test(typed)) {
     const options = kind
       ? [{ text: `@end${kind}`, detail: "Last line" }]
-      : [block("@startuml", "Most diagrams", "@startuml\n^\n@enduml"), block("@startmindmap", "Mind map", "@startmindmap\n* ^\n@endmindmap")];
+      : [block("@startuml", "Most diagrams", "@startuml\n^\n@enduml"), block("@startchen", "ER diagram, Chen style", "@startchen\nentity ^ {\n}\n@endchen"), block("@startmindmap", "Mind map", "@startmindmap\n* ^\n@endmindmap")];
     return choose(/(@?\w*)$/, options);
   }
 
   const code = codeLines(lines.with(line, ""));
-  if (!code[line] || /^\s*['*+]/.test(typed)) return null;
+  const isChen = kind === "chen";
+  const isText = isChen ? readChen(others).quiet.has(line) : !code[line];
+  if (isText || /^\s*['*+]/.test(typed)) return null;
   if (/^\s*!\w*$/.test(typed)) return choose(/(!\w*)$/, [word("!theme", "Ready-made look"), ...c4Files, { text: "!include <azure/AzureCommon>", detail: "Azure icons" }]);
   if (/^\s*!theme\s+[\w-]*$/.test(typed)) return choose(/([\w-]*)$/, themes.map((name) => ({ text: name })));
-  if (kind && kind !== "uml") return null;
+  if (kind && kind !== "uml" && !isChen) return null;
 
   const detected = detectType(others.join("\n"));
   const type = detected === "other" ? "sequence" : detected;
-  if (/^\s*skinparam\s+\w*$/i.test(typed)) return choose(/(\w*)$/, settings);
+  const around = isChen ? blockAround(others, line) : null;
+  if (/^\s*skinparam\s+\w*$/i.test(typed)) return around ? null : choose(/(\w*)$/, settings);
+  if (isChen) return inChen();
 
   const scanned = scanLine(typed, type);
   if (scanned.labelAt !== null) return null;
@@ -338,6 +344,40 @@ export function suggest(source: string, line: number, column: number, asked = fa
     return names(from);
   }
   return null;
+
+  /** Inside a block come attributes, with names only the writer knows. Below it, names that stand further up can be joined. */
+  function inChen(): Suggestions | null {
+    const declared = /^\s*(entity|relationship)\s+\S/.exec(typed)?.[1] as "entity" | "relationship" | undefined;
+    if (/\S\s*<{1,2}\w*$/.test(typed)) {
+      const kind = declared ?? (around ? "attribute" : null);
+      return kind && choose(/(<{1,2}\w*)$/, marksFor(kind));
+    }
+    if (/\S\s+#\w*$/.test(typed)) return choose(/(#\w*)$/, colours.map((name) => ({ text: `#${name}` })));
+    if (around) return null;
+    const shapes = shapesIn(others).filter((shape) => shape.line < line);
+    const start = /^\s*([\p{L}\p{N}_.]*)$/u.exec(typed);
+    const named = (list: typeof shapes, word: string) =>
+      matching(list, word, (shape) => [shape.name, shape.label]).map((shape): Suggestion => ({ text: shape.name, detail: shape.label ?? undefined }));
+    if (start) {
+      const word = start[1]!;
+      if (!word && !asked) return null;
+      const words = [...starts.chen, ...common].filter((option) => option.text.toLowerCase().startsWith(word.toLowerCase()));
+      return answer(typed.length - word.length, [...named(shapes, word), ...words]);
+    }
+    const [, name = "", stroke = "", rest = null] = /^\s*([\p{L}\p{N}_.]+)\s+([-=]\S*)?(?:\s+(.*))?$/u.exec(typed) ?? [];
+    const first = shapes.find((shape) => shape.name === name);
+    if (!first) return null;
+    if (rest === null) {
+      const allowed = chenStrokes.filter(({ code: drawn }) => drawn.startsWith(stroke) && (first.kind === "entity" || !drawn.includes(">")));
+      return answer(typed.length - stroke.length, allowed.map(({ label, code: drawn }) => ({ text: drawn, detail: label, insert: `${drawn} ` })));
+    }
+    const isSubtype = /[<>]/.test(stroke);
+    const ends = shapes.filter((shape) => (isSubtype ? shape.kind === "entity" && shape !== first : shape.kind !== first.kind));
+    const word = /(?:^|[{,]\s*)([\p{L}\p{N}_.]*)$/u.exec(rest)?.[1];
+    if (word === undefined) return null;
+    const splits = isSubtype && rest === word ? [block("d", "Only one of these kinds", "d { ^ }"), block("o", "Several of these kinds", "o { ^ }")] : [];
+    return answer(typed.length - word.length, [...named(ends, word), ...splits.filter((option) => option.text.startsWith(word))]);
+  }
 
   /** At the start of a line anything can come: a word that begins something, or a name. */
   function atStart(): Suggestions | null {

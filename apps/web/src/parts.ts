@@ -1,6 +1,10 @@
 /** Finding diagram parts in a drawing, and where they sit on screen. */
+import type { DiagramType } from "@diagramdesk/puml";
 
 export type PartRef = { kind: "part"; name: string } | { kind: "arrow"; line: number };
+
+/** ER diagrams have lines, not arrows. */
+export const arrowWord = (type: DiagramType) => (type === "er" || type === "chen" ? "line" : "arrow");
 
 export interface Box {
   left: number;
@@ -9,7 +13,8 @@ export interface Box {
   height: number;
 }
 
-const PART = ".entity, .cluster, .participant, .participant-lifeline";
+// A stem is the line from an attribute to its entity. Pointing at it means the attribute.
+const PART = ".entity, .cluster, .participant, .participant-lifeline, .stem";
 const ARROW = ".message, .link";
 
 export function partAt(target: EventTarget | null): PartRef | null {

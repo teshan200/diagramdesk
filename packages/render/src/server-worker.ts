@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import vm from "node:vm";
 import { parentPort } from "node:worker_threads";
 import * as fontkit from "fontkit";
-import { linkLibraries, useShippedLibraries } from "@diagramdesk/puml";
+import { linkShapes, useShippedLibraries } from "@diagramdesk/puml";
 import { offerLibraries, type Library } from "./library.ts";
 import { MiniDocument, MiniSerializer, type MeasureText } from "./mini-dom.ts";
 
@@ -65,7 +65,7 @@ const { renderToString } = (await import("@plantuml/core" as string)) as {
 parentPort!.on("message", ({ id, source, dark }: { id: number; source: string; dark: boolean }) => {
   renderToString(
     useShippedLibraries(source).split(/\r\n|\r|\n/),
-    (svg) => parentPort!.postMessage({ id, svg: linkLibraries(svg, source) }),
+    (svg) => parentPort!.postMessage({ id, svg: linkShapes(svg, source) }),
     (error) => parentPort!.postMessage({ id, error: String(error) }),
     { dark },
   );

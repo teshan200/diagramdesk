@@ -1,6 +1,6 @@
 import { argument, arrowEnds, readCall } from "./c4.ts";
 import { hasCalls, type DiagramType } from "./detect.ts";
-import { LONGEST_LINE } from "./lines.ts";
+import { LONGEST_LINE, opensLegend } from "./lines.ts";
 
 /** A name as written in one line of code. `text` leaves out quotes and brackets. */
 export interface Name {
@@ -73,10 +73,9 @@ export function scanLine(line: string, type: DiagramType): ScannedLine {
   return { names, labelAt: null, hasArrow, arrowAt };
 }
 
-/** Marks which lines hold parts of the diagram, not comments, notes or class members. */
-export function codeLines(lines: string[]): boolean[] {
+function readLines(lines: string[]) {
   let until: RegExp | null = null;
-  return lines.map((line) => {
+  const isCode = (line: string) => {
     if (until) {
       if (until.test(line)) until = null;
       return false;
@@ -90,7 +89,7 @@ export function codeLines(lines: string[]): boolean[] {
       return false;
     }
     if (/^\s*legend\b/i.test(line)) {
-      until = /^\s*end\s?legend/i;
+      if (opensLegend(line)) until = /^\s*end\s?legend/i;
       return false;
     }
     const note = /^\s*([hr]?note|ref)\b/i.exec(line);
@@ -100,7 +99,18 @@ export function codeLines(lines: string[]): boolean[] {
       until = /^\s*\}/;
     }
     return !/^\s*'/.test(line);
-  });
+  };
+  return lines.map((line) => ({ isCode: isCode(line), goesOn: until !== null }));
+}
+
+/** Marks which lines hold parts of the diagram, not comments, notes or class members. */
+export const codeLines = (lines: string[]): boolean[] => readLines(lines).map(({ isCode }) => isCode);
+
+/** The line where a class, a note or a comment that this line is part of ends. Otherwise the line itself. */
+export function endOfBlock(lines: string[], line: number): number {
+  const read = readLines(lines);
+  while (line < lines.length - 1 && read[line]!.goesOn) line++;
+  return line;
 }
 
 export interface Declaration {

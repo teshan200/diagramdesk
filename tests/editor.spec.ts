@@ -49,7 +49,7 @@ test("inserting is one undo step", async ({ page }) => {
 test("every starter draws", async ({ page }) => {
   for (const [type, text] of [
     ["Class", "Bicycle"], ["State", "Holding"], ["Activity", "Boil"], ["Component", "Logger"],
-    ["Use case", "Member"], ["Entity relation", "Recipe"], ["Mind map", "Tomatoes"],
+    ["Use case", "Member"], ["ER (crow's foot)", "Recipe"], ["ER (Chen)", "Adopts"], ["Mind map", "Tomatoes"],
   ] as const) {
     await page.getByRole("button", { name: "New", exact: true }).click();
     await page.getByRole("menuitem", { name: type }).click();

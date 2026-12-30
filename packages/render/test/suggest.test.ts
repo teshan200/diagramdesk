@@ -6,9 +6,8 @@ const renderer = new ServerRenderer();
 afterAll(() => renderer.close());
 
 /** Puts each suggestion in the code and fills its gap, the way someone would. */
-async function draws(source: string, typed: string, fill: (option: Suggestion) => string) {
+async function draws(source: string, typed: string, fill: (option: Suggestion) => string, at = source.trimEnd().split("\n").length - 1) {
   const lines = source.trimEnd().split("\n");
-  const at = lines.length - 1;
   const { from, options } = suggest(lines.toSpliced(at, 0, typed).join("\n"), at, typed.length, true)!;
   const broken: string[] = [];
   for (const option of options) {
@@ -34,6 +33,7 @@ describe.each(starters.filter(({ type }) => type !== "mindmap").map((starter) =>
       if (shown.has(option.text) || option.text.startsWith("hide") || option.text.endsWith("()")) return "";
       if (option.text === "deactivate") return `${name}\n`;
       // A name on its own is the start of an arrow.
+      if (type === "chen" && !option.insert) return ` -1- ${option.text === "Adopts" ? "Dog" : "Adopts"}`;
       if (!option.detail || !option.insert) return type === "state" ? " --> Zebra" : ` ${type === "er" ? "||--||" : "-->"} ${option.text === "[*]" ? "Zebra" : option.text}`;
       return fills[option.text] ?? "Zebra";
     });
@@ -46,6 +46,19 @@ describe.each(starters.filter(({ type }) => type !== "mindmap").map((starter) =>
   test("offers something when asked on the last line", () => expect(first === null || first.options.length > 0).toBe(true));
 });
 
+test("lines, counts, names, kinds and colours draw in a Chen diagram", async () => {
+  const source = "@startchen\nentity Cat {\n}\nentity Dog {\n}\nrelationship Chases {\n}\n@endchen";
+  expect(await draws(source, "Cat ", (option) => (option.text === "->-" ? "Dog" : "Chases"))).toBe(5);
+  expect(await draws(source, "Chases -N- ", () => "")).toBe(2);
+  expect(await draws(source, "Cat ->- ", (option) => (option.insert ? "Dog" : ""))).toBe(3);
+  expect(await draws(source, "Cat ->- d { D", (option) => (option.text === "Dog" ? " }" : ""))).toBe(1);
+  await draws(source, "entity Fox <<", () => " {\n}");
+  await draws(source, "relationship Eats <", () => " {\n}");
+  await draws(source, "Cat -1- Chases #light", () => "");
+  // On the second line, which is inside the first box.
+  expect(await draws(source, "  Name <<", () => "", 2)).toBe(3);
+  await draws(source, "  Name <<key>> #light", () => "", 2);
+});
 test("every colour draws", async () => {
   await draws("@startuml\nclass Cat\n@enduml", "class Fox #", () => "");
 });

@@ -136,6 +136,27 @@ Ingredient ||--o{ Quantity
 `),
   },
   {
+    type: "chen",
+    name: "Dog adoptions",
+    source: sheet("chen", `
+entity Person {
+  Email <<key>>
+  Phone <<multi>>
+}
+entity Dog {
+  Chip <<key>>
+  Born
+  Age <<derived>>
+}
+relationship Adopts {
+  Date
+}
+
+Adopts -1- Person
+Adopts -N- Dog
+`),
+  },
+  {
     type: "c4",
     name: "Bike repair shop",
     // Left without a theme, because C4 has colours of its own.

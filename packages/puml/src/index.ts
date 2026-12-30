@@ -1,15 +1,15 @@
 export { azureServices, fullName, type AzureService } from "./azure.ts";
-export { linkLibraries, useShippedLibraries } from "./library-lines.ts";
-export { detectType, typeInText, typeNames, type DiagramType } from "./detect.ts";
+export { linkShapes, useShippedLibraries } from "./library-lines.ts";
+export { addAttribute, chenKinds, joinedShape, setChenKind } from "./chen.ts";
+export { detectType, typeInText, typeNames, typeWords, type DiagramType } from "./detect.ts";
+export type { ArrowKind, Deleted, EditResult, Target } from "./result.ts";
 export { findProblem, type Problem } from "./problem.ts";
 export { addPart, azureInsert, includeAfter, insertsFor, insertLines, type Insert, type InsertIcon } from "./inserts.ts";
 export {
-  arrowLabel, arrowsFor, connectParts, moveMessage, orderParticipants, partName, renamePart, setArrowLabel,
-  type ArrowKind, type EditResult,
+  arrowLabel, arrowsBetween, arrowsFor, connectParts, moveMessage, orderParticipants, partName, renamePart, setArrowLabel,
 } from "./edit.ts";
 export {
-  addNote, colourOf, coloursFor, deleteArrow, deletePart, isNote, setColour,
-  type Colour, type Deleted, type Target,
+  addNote, colourOf, coloursFor, deleteArrow, deletePart, isNote, setColour, takesNotes, type Colour,
 } from "./shape.ts";
 export { readLink, readPasted, writeLinks, type OpenedLink } from "./link.ts";
 export {

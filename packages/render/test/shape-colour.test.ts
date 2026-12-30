@@ -20,9 +20,10 @@ describe.each(drawings.filter(([type]) => type !== "c4" && type !== "azure"))("%
       expect(drawn.places, `${name} moved something`).toEqual(before.places);
       expect(colourOf(first.source, type, target)).toBe(one);
       const second = done(setColour(first.source, type, target, two));
-      expect(second.source).toBe(first.source.replace(one, two));
+      // An oval has "#back:" in front of the digits.
+      expect(second.source).toBe(first.source.replace(one.slice(1), two.slice(1)));
       const cleared = done(setColour(first.source, type, target, null));
-      expect(cleared.source).not.toContain("#F");
+      expect(cleared.source).not.toContain("#");
       expect((await draw(cleared.source)).places).toEqual(before.places);
     }
   });

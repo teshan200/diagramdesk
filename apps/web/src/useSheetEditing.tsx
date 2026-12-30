@@ -1,7 +1,10 @@
 import {
+  addAttribute,
   addNote,
   arrowLabel,
+  arrowsBetween,
   arrowsFor,
+  chenKinds,
   colourOf,
   connectParts,
   deleteArrow,
@@ -9,11 +12,13 @@ import {
   diffLines,
   followLine,
   isNote,
+  joinedShape,
   moveMessage,
   orderParticipants,
   partName,
   renamePart,
   setArrowLabel,
+  setChenKind,
   setColour,
   type DiagramType,
   type EditResult,
@@ -21,6 +26,7 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { EditLayer, type Mode } from "./EditLayer.tsx";
 import {
+  arrowWord,
   boxOf,
   elementsOf,
   messagesInOrder,
@@ -148,8 +154,21 @@ export function useSheetEditing(
     return true;
   }
 
+  /** The part that lines lead to. Attributes have none of their own, so there it is what they belong to. */
+  const joinedPart = (name: string) => (editing!.type === "chen" ? joinedShape(name) : name);
+
   function connect(from: string, to: string, arrow: string) {
-    apply(connectParts(editing!.source, editing!.type, from, to, arrow), "arrow", true);
+    const result = connectParts(editing!.source, editing!.type, from, to, arrow);
+    const madePart = "madePart" in result;
+    // The words for a line in a Chen diagram were part of the choice.
+    return apply(result, madePart ? "part" : "arrow", madePart || editing!.type !== "chen");
+  }
+
+  /** Connects two parts, and asks how when there is a choice. */
+  function join(from: string, to: string, at: Point | null) {
+    const kinds = arrowsBetween(editing!.source, editing!.type, from, to);
+    if (kinds.length < 2) connect(from, to, kinds[0]?.code ?? "");
+    else setMode({ kind: "connect", to, at });
   }
 
   function remove() {
@@ -162,8 +181,8 @@ export function useSheetEditing(
     if (selected.kind === "part" && isNote(selected.name)) return;
     // Say so when more went than the one thing that was picked.
     const arrows = selected.kind === "part" ? result.arrows : 0;
-    const list = [arrows && count(arrows, "arrow"), result.notes && count(result.notes, "note")].filter(Boolean).join(" and ");
-    const what = selected.kind === "part" ? (text ?? selected.name) : "the arrow";
+    const list = [arrows && count(arrows, arrowWord(type)), result.attributes && count(result.attributes, "attribute"), result.notes && count(result.notes, "note")].filter(Boolean).join(" and ");
+    const what = selected.kind === "part" ? (text ?? selected.name) : `the ${arrowWord(type)}`;
     if (list) setNotice({ text: `Deleted ${what} with ${list}. Undo brings it all back.`, wrong: false });
   }
 
@@ -225,7 +244,7 @@ export function useSheetEditing(
       for (const element of document.elementsFromPoint(client.x, client.y)) {
         const ref = root.contains(element) ? partAt(element) : null;
         if (ref?.kind === "part") {
-          to = ref.name;
+          to = joinedPart(ref.name);
           break;
         }
       }
@@ -244,13 +263,9 @@ export function useSheetEditing(
     if (done.kind === "message") moveMessageTo(done.line, done.slot);
     else if (done.kind === "participant") moveParticipantTo(done.name, done.slot);
     else if (done.to) {
-      const kinds = arrowsFor(editing!.type);
-      if (kinds.length === 1) connect(done.from, done.to, kinds[0]!.code);
-      else {
-        setByKeyboard(false);
-        setSelected({ kind: "part", name: done.from });
-        setMode({ kind: "connect", to: done.to, at: done.at });
-      }
+      setByKeyboard(false);
+      setSelected({ kind: "part", name: done.from });
+      join(done.from, done.to, done.at);
     }
   }
 
@@ -269,13 +284,15 @@ export function useSheetEditing(
         ? arrowLabel(editing.source, editing.type, selected.line)
         : partName(editing.source, editing.type, selected.name);
 
+  const canConnect = (ref: PartRef) => ref.kind === "part" && arrowsFor(editing!.type).length > 0 && joinedPart(ref.name) === ref.name;
   const handleFor = hovered?.kind === "part" ? hovered : selected?.kind === "part" ? selected : null;
   const handleBox = handleFor === hovered ? boxes.hovered : boxes.selected;
-  const showHandle = ready && handleFor && handleBox && !gesture && !mode && arrowsFor(editing!.type).length > 0;
+  const showHandle = ready && handleFor && handleBox && !gesture && !mode && canConnect(handleFor);
 
   const row = editing?.type === "sequence" && selected?.kind === "part" && viewport.current ? participantsInOrder(viewport.current) : [];
   const rowTop = Math.min(boxes.selected?.top ?? 0, ...row.map((participant) => participant.box.top));
 
+  const kinds = editing?.type === "chen" && selected ? chenKinds(editing.source, selected) : null;
   const layer = editing && (
     <>
       {showHandle && (
@@ -291,7 +308,7 @@ export function useSheetEditing(
         </span>
       )}
       {gesture && <GestureMark gesture={gesture} viewport={viewport.current!} />}
-      {ready && selected && boxes.selected && !gesture && (text !== null || selected.kind === "part") && (
+      {ready && selected && boxes.selected && !gesture && (text !== null || kinds || selected.kind === "part") && (
         <EditLayer
           type={editing.type}
           selected={selected}
@@ -301,7 +318,10 @@ export function useSheetEditing(
           mode={mode}
           text={text}
           colour={colourOf(editing.source, editing.type, selected)}
-          targets={viewport.current ? partNames(viewport.current) : []}
+          targets={viewport.current ? partNames(viewport.current).filter((name) => joinedPart(name) === name) : []}
+          arrows={mode?.kind === "connect" && mode.to && selected.kind === "part" ? arrowsBetween(editing.source, editing.type, selected.name, mode.to) : []}
+          canConnect={canConnect(selected)}
+          kinds={kinds}
           byKeyboard={byKeyboard}
           onMode={(value) => {
             setMode(value);
@@ -312,7 +332,10 @@ export function useSheetEditing(
               ? apply(setArrowLabel(editing.source, editing.type, selected.line, value), "arrow")
               : apply(renamePart(editing.source, editing.type, selected.name, value), "part")
           }
+          onTarget={(to) => selected.kind === "part" && join(selected.name, to, null)}
           onConnect={(to, arrow) => selected.kind === "part" && connect(selected.name, to, arrow)}
+          onKind={(code) => apply(setChenKind(editing.source, selected, code), null)}
+          onAttribute={(words) => selected.kind === "part" && apply(addAttribute(editing.source, selected.name, words), null)}
           onMove={move}
           onColour={(colour) => apply(setColour(editing.source, editing.type, selected, colour), selected.kind === "arrow" ? "arrow" : null)}
           onNote={(words) => apply(addNote(editing.source, editing.type, selected, words), null)}

@@ -55,8 +55,8 @@ describe("words", () => {
     expect(at(pets("abs^"))).toEqual(["abstract class"]);
     expect(at(talk("cl^"))).toEqual([]);
     expect(at(uml("cl^"))).toEqual(["class"]);
-    expect(at("^", true)).toEqual(["@startuml", "@startmindmap"]);
-    expect(at("@^")).toEqual(["@startuml", "@startmindmap"]);
+    expect(at("^", true)).toEqual(["@startuml", "@startchen", "@startmindmap"]);
+    expect(at("@^")).toEqual(["@startuml", "@startchen", "@startmindmap"]);
     expect(at("@startuml\nA -> B\n@e^")).toEqual(["@enduml"]);
   });
   test("close only what is open", () => {
@@ -72,6 +72,44 @@ describe("words", () => {
     expect(at(talk("skinparam ba^"))).toEqual(["backgroundColor"]);
     expect(at(talk("note r^"))).toEqual(["right of", "right"]);
     expect(at(pets("note ^"))).toEqual(["right of", "left of", "top of", "bottom of", "on link"]);
+  });
+});
+
+describe("in a Chen diagram", () => {
+  const chen = (line: string) => `@startchen\nentity Cat {\n  Name\n}\nentity "Big dog" as Dog {\n}\nrelationship Chases {\n}\n${line}\nentity Fox {\n}\n@endchen`;
+  const inside = (line: string) => `@startchen\nentity Cat {\n  Name\n${line}\n}\n@endchen`;
+  test("lines start with a name from further up, or a word", () => {
+    expect(at(chen("c^"))).toEqual(["Cat", "Chases"]);
+    expect(at(chen("big^"))).toEqual(["Dog"]);
+    expect(at(chen("e^"))).toEqual(["entity"]);
+    expect(at(chen("^"))).toEqual([]);
+    // The engine refuses names that come later.
+    expect(at(chen("f^"))).toEqual([]);
+    expect(at(chen("^"), true)).toEqual(["Cat", "Dog", "Chases", "entity", "relationship", "left to right direction", "title", "legend", "skinparam"]);
+  });
+  test("names are followed by lines, and lines by names that fit", () => {
+    expect(at(chen("Cat ^"))).toEqual(["-1-", "-N-", "=1=", "=N=", "->-"]);
+    expect(at(chen("Chases =^"))).toEqual(["=1=", "=N="]);
+    expect(at(chen("Chases ^"))).not.toContain("->-");
+    expect(at(chen("Chases -N- ^"))).toEqual(["Cat", "Dog"]);
+    expect(at(chen("Cat -(0,N)- ^"))).toEqual(["Chases"]);
+    expect(at(chen("Cat ->- ^"))).toEqual(["Dog", "d", "o"]);
+    expect(at(chen("Cat ->- d { ^ }"))).toEqual(["Dog"]);
+    expect(at(chen("Zoe ^"))).toEqual([]);
+  });
+  test("kinds follow a name", () => {
+    expect(at(chen("entity Owl <^"))).toEqual(["<<weak>>"]);
+    expect(at(chen("relationship Eats <<i^"))).toEqual(["<<identifying>>"]);
+    expect(at(inside("  Age <<^"))).toEqual(["<<key>>", "<<multi>>", "<<derived>>"]);
+    expect(at(inside("  Age <<key>> #lightb^"))).toEqual(["#LightBlue"]);
+  });
+  test("attributes are the writer's own", () => {
+    for (const line of ["  c^", "  ti^", "  skinparam b^", "  Cat ^"]) expect(at(inside(line)), line).toEqual([]);
+    expect(at(chen("entity Ca^"))).toEqual([]);
+    expect(at(chen("' c^"))).toEqual([]);
+    expect(at("@startchen\nlegend\nc^\nend legend\nentity Cat {\n}\n@endchen")).toEqual([]);
+    expect(at("@startchen\n!theme pl^\n@endchen")).toEqual(["plain"]);
+    expect(at("@startchen\nentity Cat {\n}\n@e^")).toEqual(["@endchen"]);
   });
 });
 

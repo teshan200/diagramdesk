@@ -1,6 +1,7 @@
 import { useShippedAzure } from "./azure.ts";
 import { useShippedC4 } from "./c4.ts";
-import { detectType, hasCalls } from "./detect.ts";
+import { linkChen } from "./chen.ts";
+import { detectType, hasCalls, type DiagramType } from "./detect.ts";
 import { codeLines, readDeclaration, scanLine } from "./scan.ts";
 import { endsOf, isNote } from "./shape.ts";
 
@@ -10,14 +11,19 @@ const pairOf = (names: string[]) => names.toSorted().join("\n");
 /** Turns the web addresses of the shipped libraries into the shipped copies, line for line. */
 export const useShippedLibraries = (source: string) => useShippedAzure(useShippedC4(source));
 
+/** Makes shapes say which line of the sheet they come from, where the engine does not. */
+export function linkShapes(svg: string, source: string): string {
+  const type = detectType(source);
+  if (type === "chen") return linkChen(svg, source);
+  return hasCalls(type) ? linkLibraries(svg, source, type) : svg;
+}
+
 /**
  * Shapes that a library draws say which line of that library it was. This makes
  * them say which line of the sheet asked for it, and takes the number away
  * where that cannot be told, so that no shape ever points to the wrong line.
  */
-export function linkLibraries(svg: string, source: string): string {
-  const type = detectType(source);
-  if (!hasCalls(type)) return svg;
+function linkLibraries(svg: string, source: string, type: DiagramType): string {
   const lines = useShippedLibraries(source).split(/\r\n|\r|\n/);
   const code = codeLines(lines);
   const declared = new Map<string, number>();

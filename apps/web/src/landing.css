@@ -230,9 +230,10 @@
 .contact a:nth-child(5) { grid-column: span 421; }
 .contact a:nth-child(6) { grid-column: span 394; }
 .contact a:nth-child(7) { grid-column: span 274; }
-.contact a:nth-child(8) { grid-column: span 458; }
-.contact a:nth-child(9) { grid-column: span 473; }
-.contact a:nth-child(10) { grid-column: span 511; }
+.contact a:nth-child(8) { grid-column: span 281; }
+.contact a:nth-child(9) { grid-column: span 315; }
+.contact a:nth-child(10) { grid-column: span 291; }
+.contact a:nth-child(11) { grid-column: span 555; }
 .contact a:not(:nth-child(1), :nth-child(4), :nth-child(8)) { border-left-width: 1px; }
 .contact a:nth-child(n + 4) { border-top-width: 1px; }
 
@@ -378,8 +379,8 @@
     grid-column: span 1;
     border-width: 1px 0 0;
   }
-  /* The first two are wide and take a row each. */
-  .contact a:nth-child(-n + 2) {
+  /* The first two and the last are wide and take a row each. */
+  .contact a:is(:nth-child(-n + 2), :last-child) {
     grid-column: 1 / -1;
   }
   .contact a:nth-child(1) {
