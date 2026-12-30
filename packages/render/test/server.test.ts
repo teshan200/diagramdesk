@@ -29,6 +29,16 @@ describe("starters", () => {
   });
 });
 
+test.each([
+  ["Gantt charts", "@startgantt\n[Plan] lasts 5 days\n[Build] lasts 8 days\n[Build] starts at [Plan]'s end\n@endgantt", "Build"],
+  ["timing diagrams", uml('robust "Door" as D\n@0\nD is Open\n@100\nD is Shut'), "Shut"],
+  ["JSON", '@startjson\n{"seat": "F7"}\n@endjson', "F7"],
+])("%s can be drawn from code, as the landing page says", async (_, source, part) => {
+  const svg = await renderer.render(source);
+  expect(findProblem(svg)).toBeNull();
+  expect(svg).toContain(`>${part}<`);
+});
+
 describe("links between drawing and code", () => {
   test("survive comments", async () => {
     const svg = await renderer.render(uml("' c\n\nclass Foo\n/' a\nb '/\nclass Bar"));

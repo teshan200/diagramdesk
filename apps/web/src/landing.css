@@ -31,6 +31,11 @@
   background: var(--guide);
   color: var(--desk);
 }
+.landing .second {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--ink);
+  color: var(--ink);
+}
 
 .top {
   display: flex;
@@ -64,6 +69,93 @@
 .opening p {
   max-width: 31em;
   margin: 0 0 20px;
+  text-wrap: pretty;
+}
+.opening hgroup p {
+  max-width: none;
+  margin: 14px 0 0;
+  font: clamp(20px, 1.85vw, 27px) / 1.2 var(--lettering);
+  text-wrap: balance;
+}
+.opening .opening-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0;
+}
+
+/* One small drawing of each kind. The grid lines are the gaps between the cells. */
+.kinds {
+  display: grid;
+  grid-template-columns: calc(var(--gutter) + 114px) repeat(11, minmax(0, 1fr));
+  gap: 1px;
+  border-top: 1px solid var(--rule);
+  background: var(--rule);
+}
+.kinds > * {
+  background: var(--paper);
+}
+.kinds div {
+  padding: 14px 8px 10px var(--gutter);
+  font-size: 15px;
+  line-height: 1.3;
+}
+.landing .kinds h2 {
+  margin-bottom: 6px;
+  font-size: 22px;
+}
+.kinds p {
+  margin: 0;
+}
+.kinds a {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: 8px;
+  place-items: center;
+  padding-top: 14px;
+  font: 17px/1.15 var(--lettering);
+  text-align: center;
+  text-decoration: none;
+}
+.kinds a:hover {
+  background: var(--guide-wash);
+  color: inherit;
+}
+.kinds span {
+  width: 100%;
+  padding: 5px 4px 7px;
+}
+.kinds [aria-current] span {
+  background: var(--ink);
+  color: var(--paper);
+}
+@media (max-width: 1180px) {
+  .kinds {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+@media (max-width: 560px) {
+  .opening-text {
+    font-size: 16px;
+  }
+  .kinds {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .landing .kinds h2 {
+    font-size: 19px;
+  }
+  .kinds div {
+    padding-block: 10px 8px;
+    font-size: 13px;
+  }
+  .kinds a {
+    gap: 5px;
+    padding-top: 9px;
+    font-size: 15px;
+  }
+  .kinds img {
+    zoom: 0.78;
+  }
 }
 
 /* Working sheet */
@@ -98,6 +190,256 @@
   min-height: 0;
   padding-left: calc(var(--gutter) - 34px);
   border-right: 1px solid var(--rule);
+}
+
+/* A chat on the left, and the sheet it led to on the right. A dark desk sets it apart. */
+.asked {
+  --desk: #1b2326;
+  --panel: #242e31;
+  --ink: #dfe6e5;
+  --ink-soft: #9caaab;
+  --rule: #4a5758;
+  --red: #f0705c;
+  --guide: #8cc3de;
+  --guide-wash: #203a47;
+  padding: clamp(56px, 9vh, 96px) var(--gutter);
+  background: var(--desk);
+  color: var(--ink);
+}
+.asked-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(300px, 1fr);
+  gap: 16px clamp(32px, 6vw, 96px);
+  align-items: end;
+  margin-bottom: 28px;
+}
+.landing .asked h2 {
+  max-width: 11em;
+  font-size: clamp(36px, 4vw, 58px);
+  line-height: 1.04;
+}
+.asked-head p {
+  max-width: 33em;
+  margin: 0;
+}
+.asked-head p + p {
+  margin-top: 12px;
+}
+.asked-frame {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+  border: 1px solid var(--ink);
+  background: var(--panel);
+}
+.asked-bar {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  justify-content: space-between;
+  gap: 2px 24px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--ink);
+  font-size: 15px;
+}
+.asked-bar p {
+  margin: 0;
+}
+.asked fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-right: 1px solid var(--ink);
+}
+.asked ol {
+  display: grid;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  counter-reset: request;
+  list-style: none;
+}
+.asked li {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  grid-template-columns: 26px minmax(0, 1fr);
+  gap: 8px 14px;
+  padding: 18px 20px 20px;
+  counter-increment: request;
+}
+.asked li + li {
+  border-top: 1px solid var(--rule);
+}
+/* The picked request is a piece of the sheet, and covers the line between the two. */
+.asked li:has(:checked) {
+  z-index: 1;
+  margin-right: -1px;
+  background: var(--paper);
+  color: var(--ink);
+}
+.asked li:has(:focus-visible) {
+  outline: 2px solid var(--guide);
+  outline-offset: -2px;
+}
+.asked [type="radio"] {
+  z-index: 1;
+  display: grid;
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  border: 1px solid var(--ink);
+  outline: none;
+  appearance: none;
+  cursor: pointer;
+  font: 18px/1 var(--lettering);
+  place-items: center;
+}
+.asked [type="radio"]::before {
+  content: counter(request);
+}
+.asked li:hover [type="radio"] {
+  background: var(--guide-wash);
+}
+.asked li [type="radio"]:checked {
+  background: var(--ink);
+  color: var(--paper);
+}
+@media (forced-colors: active) {
+  :is(.asked li [type="radio"]:checked, .kinds [aria-current] span) {
+    background: SelectedItem;
+    color: SelectedItemText;
+    forced-color-adjust: none;
+  }
+}
+.asked label {
+  font: 22px/1.2 var(--lettering);
+  text-wrap: balance;
+}
+/* The whole row can be clicked. */
+.asked label::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  cursor: pointer;
+}
+.asked li div {
+  display: grid;
+  grid-column: 2;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 16px;
+  align-content: start;
+  align-items: baseline;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.asked li p {
+  margin: 0;
+  text-wrap: balance;
+}
+.asked code {
+  font: 14px/1.5 var(--mono);
+}
+.asked .wrong {
+  color: var(--red);
+}
+.asked .wrong code {
+  display: block;
+}
+.asked-sheet {
+  display: grid;
+  background: var(--paper);
+  color: var(--ink);
+}
+.asked figure {
+  display: grid;
+  grid-area: 1 / 1;
+  grid-template-rows: minmax(0, 1fr) auto;
+  margin: 0;
+  visibility: hidden;
+}
+.asked-frame:has(#asked-1:checked) #drawn-1,
+.asked-frame:has(#asked-2:checked) #drawn-2,
+.asked-frame:has(#asked-3:checked) #drawn-3,
+.asked-frame:has(#asked-4:checked) #drawn-4 {
+  visibility: visible;
+}
+.asked img {
+  max-width: calc(100% - 32px);
+  height: auto;
+  margin: 28px auto;
+}
+.asked figcaption {
+  display: flex;
+  justify-self: end;
+  border: 1px solid var(--ink);
+  border-width: 1px 0 0 1px;
+  font: 19px/1.2 var(--lettering);
+}
+.asked figcaption span {
+  padding: 6px 18px 8px 12px;
+}
+.asked figcaption span + span {
+  border-left: 1px solid var(--ink);
+}
+.landing :is(figcaption, .hands figure p) small {
+  display: block;
+  color: var(--ink-soft);
+  font: 13px/1.4 var(--text);
+}
+.asked-more {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+  gap: 32px clamp(32px, 5vw, 80px);
+  align-items: start;
+  margin-top: 40px;
+}
+
+/* What the connector is, like the plate on a machine */
+.plate {
+  margin: 0 0 20px;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+}
+.plate div {
+  display: grid;
+  grid-template-columns: 134px minmax(0, 1fr);
+}
+.plate > div + div {
+  border-top: 1px solid var(--rule);
+}
+.plate dt {
+  padding: 12px 0 12px 16px;
+  font: 19px/1.3 var(--lettering);
+}
+.plate dd {
+  margin: 0;
+  padding: 11px 16px 12px 0;
+}
+.plate code {
+  display: inline-block;
+  margin-right: 14px;
+}
+#mcp-address {
+  min-height: 65px;
+}
+.plate .copy-line {
+  display: flex;
+  min-height: 40px;
+}
+.plate .copy-line input {
+  flex: 1;
+  min-width: 0;
+  padding: 0 10px;
+  border: 1px solid var(--field);
+  border-right: 0;
+  border-radius: 0;
+  background: none;
+  font: 14px var(--mono);
+}
+.plate .copy-line button {
+  min-width: 78px;
 }
 
 /* What you do, and what the sheet does */
@@ -148,19 +490,19 @@
   max-width: 34em;
   margin: 8px 0 24px;
 }
-.hands dl {
+.points {
   margin: 0;
   border-top: 1px solid var(--ink);
 }
-.hands dl div {
+.points div {
   padding: 16px 0 18px;
   border-bottom: 1px solid var(--rule);
 }
-.hands dt {
+.points dt {
   margin-bottom: 4px;
   font: 22px/1.2 var(--lettering);
 }
-.hands dd {
+.points dd {
   max-width: 34em;
   margin: 0;
 }
@@ -169,16 +511,11 @@
   border: 1px solid var(--ink);
   background: var(--paper);
 }
-.hands blockquote {
+.hands figure p {
   margin: 0;
-  padding: 18px 22px;
-  border-bottom: 1px solid var(--rule);
-}
-.hands blockquote::before {
-  content: "You ask";
-  display: block;
-  color: var(--ink-soft);
-  font-size: 14px;
+  padding: 12px 22px 14px;
+  border-bottom: 1px solid var(--ink);
+  font: 21px/1.2 var(--lettering);
 }
 .hands img {
   display: block;
@@ -192,58 +529,13 @@
   font-size: 15px;
 }
 
-/* Column widths follow the widths of the drawings in them. */
-.register {
-  padding: clamp(56px, 9vh, 96px) var(--gutter);
-}
-.register > p {
-  margin: 8px 0 24px;
-}
-.contact {
-  display: grid;
-  grid-template-columns: repeat(1442, minmax(0, 1fr));
-  border: 1px solid var(--ink);
-  background: var(--paper);
-}
-.contact a {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 20px;
-  padding: 24px 16px 12px;
-  border: 0 solid var(--rule);
-  font: 19px/1 var(--lettering);
-  text-decoration: none;
-}
-.contact a:hover {
-  background: var(--guide-wash);
-}
-.contact img {
-  align-self: center;
-  max-width: 100%;
-  height: auto;
-}
-.contact a:nth-child(1) { grid-column: span 481; }
-.contact a:nth-child(2) { grid-column: span 576; }
-.contact a:nth-child(3) { grid-column: span 385; }
-.contact a:nth-child(4) { grid-column: span 353; }
-.contact a:nth-child(5) { grid-column: span 421; }
-.contact a:nth-child(6) { grid-column: span 394; }
-.contact a:nth-child(7) { grid-column: span 274; }
-.contact a:nth-child(8) { grid-column: span 281; }
-.contact a:nth-child(9) { grid-column: span 315; }
-.contact a:nth-child(10) { grid-column: span 291; }
-.contact a:nth-child(11) { grid-column: span 555; }
-.contact a:not(:nth-child(1), :nth-child(4), :nth-child(8)) { border-left-width: 1px; }
-.contact a:nth-child(n + 4) { border-top-width: 1px; }
-
 /* Someone's own diagram, on its way to the editor */
 .own {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   gap: 24px clamp(32px, 5vw, 80px);
   align-items: start;
-  padding: 0 var(--gutter) clamp(56px, 9vh, 96px);
+  padding: clamp(56px, 9vh, 96px) var(--gutter);
 }
 .own p {
   max-width: 30em;
@@ -337,12 +629,55 @@
   color: var(--paper);
 }
 
+@media (max-width: 1100px) {
+  .plate div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .plate dt {
+    padding: 12px 16px 2px;
+  }
+  .plate dd {
+    padding: 0 16px 14px;
+  }
+}
+
 @media (max-width: 860px) {
   .wide-only {
     display: none;
   }
-  :is(.moves, .hands, .own) {
+  :is(.moves, .hands, .own, .asked-head, .asked-more) {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .asked-frame {
+    display: flex;
+    flex-direction: column;
+  }
+  .asked-sheet {
+    border-bottom: 1px solid var(--ink);
+  }
+  .asked fieldset {
+    order: 1;
+    border-right: 0;
+  }
+  .asked li:has(:checked) {
+    margin-right: 0;
+  }
+  .asked img {
+    margin-block: 16px;
+  }
+  .asked li div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .asked li div p + code {
+    margin-top: 10px;
+  }
+  .asked figcaption {
+    justify-self: stretch;
+    border-left: 0;
+  }
+  .asked figcaption span:first-child {
+    flex: 1;
   }
   .moves tbody :is(tr, th, td) {
     display: block;
@@ -357,6 +692,15 @@
   }
   .opening {
     grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    padding-block: 28px 24px;
+  }
+  .opening .opening-actions {
+    gap: 10px;
+  }
+  .opening .action {
+    padding-inline: 13px;
+    font-size: 16px;
   }
   #bench {
     min-height: 780px;
@@ -371,23 +715,6 @@
     padding: 0;
     border: 0;
     border-top: 1px solid var(--rule);
-  }
-  .contact {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .contact a:nth-child(n) {
-    grid-column: span 1;
-    border-width: 1px 0 0;
-  }
-  /* The first two and the last are wide and take a row each. */
-  .contact a:is(:nth-child(-n + 2), :last-child) {
-    grid-column: 1 / -1;
-  }
-  .contact a:nth-child(1) {
-    border-top-width: 0;
-  }
-  .contact a:nth-child(even):nth-child(n + 4) {
-    border-left-width: 1px;
   }
   .imprint {
     flex-wrap: wrap;
@@ -409,5 +736,17 @@
   }
   .landing .imprint .action {
     flex: 1 0 100%;
+  }
+}
+
+/* On a phone the sheet stays in view, so picking a request shows what it changed. */
+@media (max-width: 480px) and (min-height: 640px) {
+  .asked-sheet {
+    position: sticky;
+    z-index: 2;
+    top: 0;
+  }
+  .asked [type="radio"] {
+    scroll-margin-top: 520px;
   }
 }

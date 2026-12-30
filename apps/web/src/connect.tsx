@@ -1,23 +1,9 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { BASE, hasServer } from "./api.ts";
-import { useCopy } from "./useCopy.tsx";
+import { BASE, hasServer, MCP_ADDRESS } from "./api.ts";
+import { CopyLine } from "./CopyLine.tsx";
 
-const ADDRESS = `${location.origin}${BASE}mcp`;
 const isLocal = ["localhost", "127.0.0.1"].includes(location.hostname);
-
-function CopyLine({ label, text }: { label: string; text: string }) {
-  const { input, copied, copy, spoken } = useCopy(text);
-  return (
-    <div className="copy-line">
-      <input ref={input} readOnly aria-label={label} value={text} onFocus={(event) => event.target.select()} />
-      <button type="button" className="outline" aria-label={`Copy ${label.toLowerCase()}`} onClick={copy}>
-        {copied ? "Copied" : "Copy"}
-      </button>
-      {spoken}
-    </div>
-  );
-}
 
 function ConnectPage() {
   return (
@@ -41,7 +27,7 @@ function ConnectPage() {
               editor, marked in red. You need a Diagram Desk account.
             </p>
             <p>Connector address</p>
-            <CopyLine label="Connector address" text={ADDRESS} />
+            <CopyLine label="Connector address" text={MCP_ADDRESS} />
             {isLocal && (
               <p>
                 This copy runs on your own computer. The Claude and ChatGPT websites cannot reach it, but Claude Code can.
@@ -76,7 +62,7 @@ function ConnectPage() {
             <section aria-labelledby="claude-code">
               <h3 id="claude-code">Claude Code</h3>
               <p>Run this, then type /mcp in Claude Code to sign in.</p>
-              <CopyLine label="Command" text={`claude mcp add --transport http diagramdesk ${ADDRESS}`} />
+              <CopyLine label="Command" text={`claude mcp add --transport http diagramdesk ${MCP_ADDRESS}`} />
             </section>
             <section aria-labelledby="limits">
               <h3 id="limits">What a connected app can do</h3>

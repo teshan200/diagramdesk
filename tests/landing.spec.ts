@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
-import { starters } from "../packages/puml/src/index.ts";
+import { starters, typeNames } from "../packages/puml/src/index.ts";
 import { check } from "./axe.ts";
-import { signUp } from "./people.ts";
+import { SITE, signUp } from "./people.ts";
 
 const drawing = (page: Page) => page.locator(".drawing svg");
 const engineRequests = (page: Page) => {
@@ -25,11 +25,50 @@ test("shows a drawing at once and loads the engine only for an edit", async ({ p
   await expect(drawing(page)).toContainText("and Emma", { timeout: 15_000 });
 });
 
-test("picking a sample puts it on the live sheet", async ({ page }) => {
+test("shows every kind of diagram and a live sheet before any scrolling", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 650 });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Draw UML, ER and C4 diagrams");
+  const kinds = page.getByRole("region", { name: "What you can draw" }).getByRole("link");
+  await expect(kinds).toHaveText(starters.map(({ type }) => typeNames[type]));
+  expect(await kinds.evaluateAll((links) => links.map((link) => (link as HTMLElement).dataset.sample))).toEqual(starters.map(({ type }) => type));
+  for (const kind of await kinds.all()) await expect(kind).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText("This sheet is live.")).toBeInViewport();
+  // Claude, ChatGPT and MCP are there too, as one more way to draw.
+  await expect(page.getByText("By hand, in code, or by asking Claude or ChatGPT")).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText("connect over MCP")).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("link", { name: "Ask Claude or ChatGPT", exact: true })).toBeInViewport({ ratio: 1 });
+});
+
+test("no picture on the page is missing or stretched", async ({ page }) => {
+  await page.goto("/");
+  const pictures = await page.locator("main img").evaluateAll((images) =>
+    Promise.all(
+      (images as HTMLImageElement[]).map(async (image) => {
+        image.loading = "eager";
+        await image.decode();
+        const { width, height } = image.getBoundingClientRect();
+        return { src: image.getAttribute("src"), off: Math.abs((width / height) * (image.naturalHeight / image.naturalWidth) - 1) };
+      }),
+    ),
+  );
+  expect(pictures).toHaveLength(starters.length + 5);
+  expect(pictures.filter(({ off }) => off > 0.02)).toEqual([]);
+});
+
+test("picking a kind puts it on the live sheet", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await expect(drawing(page)).toContainText("Dune");
-  await page.getByRole("link", { name: "State" }).click();
+  const picked = page.locator("[data-sample][aria-current]");
+  await expect(picked).toHaveText("Sequence");
+  const state = page.getByRole("link", { name: "State" });
+  await state.click();
+  await expect(picked).toHaveText("State");
   await expect(drawing(page)).toContainText("Holding");
+  // The whole sheet is on screen, and so are the kinds, to pick the next one.
+  await expect(page.locator(".cell-type")).toBeInViewport({ ratio: 1 });
+  await expect(state).toBeInViewport({ ratio: 1 });
   await expect(page.getByLabel("PlantUML code")).toContainText("courier drops parcel");
   await expect(page.locator(".cell-type")).toContainText("State");
 });
@@ -45,14 +84,6 @@ test("the C4 sample shows at once and can be edited", async ({ page }) => {
   await page.keyboard.press("Enter");
   await page.keyboard.insertText('Rel(mechanic, parts, "Complains")');
   await expect(drawing(page)).toContainText("Complains", { timeout: 15_000 });
-});
-
-test("every sample on the page is a starter, and the count is right", async ({ page }) => {
-  await page.goto("/");
-  const kinds = await page.locator("[data-sample]").evaluateAll((links) => links.map((link) => (link as HTMLElement).dataset.sample));
-  expect(kinds.toSorted()).toEqual(starters.map(({ type }) => type as string).toSorted());
-  const words = ["Eight", "Nine", "Ten", "Eleven", "Twelve"];
-  await expect(page.getByRole("heading", { name: `${words[kinds.length - 8]} kinds of drawing` })).toBeVisible();
 });
 
 test("an edited sheet carries on in the editor", async ({ page }) => {
@@ -95,13 +126,11 @@ test("tells people about accounts, sharing and the connector, and takes them the
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/");
   const section = page.getByRole("region", { name: "One sheet, several hands" });
-  await expect(section.getByRole("term")).toHaveText([
-    "Keep your diagrams", "Let people watch", "Edit together", "Go back", "Draw with Claude or ChatGPT",
-  ]);
+  await expect(section.getByRole("term")).toHaveText(["Keep your diagrams", "Let people watch", "Edit together", "Go back"]);
   const revision = section.getByRole("img");
   await revision.scrollIntoViewIfNeeded();
   await expect.poll(() => revision.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(200);
-  await section.getByRole("link", { name: "How to connect" }).click();
+  await page.getByRole("link", { name: "Connect Claude or ChatGPT" }).click();
   await expect(page.getByRole("heading", { name: "Use with Claude and ChatGPT" })).toBeVisible();
   await page.goBack();
   await page.getByRole("link", { name: "Sign in", exact: true }).click();
@@ -112,6 +141,37 @@ test("tells people about accounts, sharing and the connector, and takes them the
   await page.setViewportSize({ width: 375, height: 700 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(errors).toEqual([]);
+});
+
+test("picking a request to Claude or ChatGPT shows what was drawn", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Ask Claude or ChatGPT", exact: true }).click();
+  const section = page.getByRole("region", { name: "Ask Claude or ChatGPT to draw it" });
+  await expect(section.getByRole("heading")).toBeInViewport();
+  // The other drawings are there, but hidden.
+  const sheet = section.getByRole("figure");
+  const showing = async (caption: string, drawing: RegExp) => {
+    await expect(sheet).toHaveCount(1);
+    await expect(sheet).toHaveText(caption);
+    const image = sheet.getByRole("img", { name: drawing });
+    await expect.poll(() => image.evaluate((each: HTMLImageElement) => each.naturalWidth)).toBeGreaterThan(200);
+  };
+  await expect(section.getByRole("radio", { name: "Hold the seat for ten minutes while they pay." })).toBeChecked();
+  await showing("DrawingCinema seatTypeSequenceRevision2", /in red: Hold F7/);
+
+  await section.getByText("And if they do not pay in time?").click();
+  await showing("DrawingCinema seatTypeSequenceRevision3", /Release F7/);
+  await expect(section.getByRole("radio", { checked: true })).toHaveAccessibleDescription(/Not saved, because the code has a mistake\..*as revision 3\./);
+  await check(page, "landing page with the refused try picked");
+  // The whole row can be clicked, also its answer.
+  await section.getByText('Saved "Cinema tables"').click({ force: true });
+  await showing("DrawingCinema tablesTypeER (crow's foot)Revision1", /Three tables/);
+  await page.keyboard.press("ArrowDown");
+  await showing("DrawingCinema seatTypeSequenceRevision1", /picks seat F7/);
+
+  await expect(section.getByLabel("Connector address", { exact: true })).toHaveValue(`${SITE}/mcp`);
+  await section.getByRole("button", { name: "Copy connector address" }).click();
+  await expect(section.getByRole("status")).toHaveText("Copied");
 });
 
 test("someone's own diagram opens in the editor, from code, a link or a file", async ({ page }) => {

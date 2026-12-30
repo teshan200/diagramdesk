@@ -33,6 +33,20 @@
   --mono: "Commit Mono", Consolas, monospace;
 }
 
+/* The paper keeps its own colours, also where the desk around it is dark. */
+.sheet,
+.on-paper,
+.asked li:has(:checked) {
+  --paper: #f8f9f8;
+  --ink: #1b2326;
+  --ink-soft: #536064;
+  --rule: #aab5b5;
+  --red: #c8321f;
+  --guide: #2f7199;
+  --guide-wash: #d6e6ee;
+  color: var(--ink);
+}
+
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
@@ -51,9 +65,10 @@
     --code-faint: #94a4a9;
     --field: #758586;
   }
-  /* The desk goes dark. The paper stays paper, so the screen matches the export. */
+  /* The paper is only a little dimmer then, so the screen matches the export. */
   .sheet,
-  .on-paper {
+  .on-paper,
+  .asked li:has(:checked) {
     --paper: #e9eceb;
     --ink: #1b2326;
     --ink-soft: #4f5b5f;

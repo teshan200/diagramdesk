@@ -51,7 +51,7 @@ npm run dev
 
 Then open http://localhost:5173. The editor is at http://localhost:5173/edit/.
 
-`npm run samples` redraws the landing page samples after a change to the starters. Maintainers put the site online with `npm run publish-site`.
+`npm run samples` redraws the pictures on the landing page after a change to the starters, `scripts/kinds.ts` or `scripts/asked.ts`. Maintainers put the site online with `npm run publish-site`.
 
 ## How it is put together
 
@@ -68,4 +68,4 @@ Then open http://localhost:5173. The editor is at http://localhost:5173/edit/.
 
 ## Licence
 
-[MIT](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md). Not affiliated with PlantUML.
+[MIT](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md). Not affiliated with PlantUML, Anthropic or OpenAI.

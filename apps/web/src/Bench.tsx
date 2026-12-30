@@ -36,6 +36,13 @@ export function Bench() {
   }, [sample]);
 
   useEffect(() => {
+    for (const link of document.querySelectorAll<HTMLAnchorElement>("[data-sample]")) {
+      if (link.dataset.sample === sample.type) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+  }, [sample]);
+
+  useEffect(() => {
     const links = document.querySelectorAll<HTMLAnchorElement>("[data-sample]");
     const onPick = (event: MouseEvent) => {
       if (event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -48,7 +55,8 @@ export function Bench() {
       editor.current!.replaceAll(next.source);
       sheet.current!.fit();
       const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-      root.current!.scrollIntoView({ behavior: calm ? "auto" : "smooth" });
+      // Where there is room, the kinds stay in view above the sheet.
+      root.current!.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "nearest" });
     };
     for (const link of links) link.addEventListener("click", onPick);
     return () => {

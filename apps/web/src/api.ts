@@ -4,6 +4,8 @@ import type { SavedSheet } from "./storage.ts";
 
 export const BASE = import.meta.env.BASE_URL;
 export const API = `${location.origin}${BASE}api/`;
+/** What people give Claude or ChatGPT to connect it. */
+export const MCP_ADDRESS = `${location.origin}${BASE}mcp`;
 /** The site can also be served as plain files. Accounts and sharing are left out then. */
 export const hasServer = import.meta.env.VITE_SHARING !== "off";
 

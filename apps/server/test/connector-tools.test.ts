@@ -1,5 +1,11 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
+import { asked } from "../../../scripts/asked.ts";
 import { allow, PETS, start, use } from "./chat-app.ts";
+
+const fromWeb = (path: string) => readFileSync(new URL(`../../web/${path}`, import.meta.url), "utf8");
+/** The words in a piece of a page, as people read them. */
+const words = (html = "") => html.replace(/<[^>]+>/g, " ").replaceAll("&gt;", ">").replaceAll("&nbsp;", " ").replace(/\s+/g, " ").trim();
 
 describe("tools", () => {
   async function connected(limits = {}, options: Parameters<typeof start>[1] = {}) {
@@ -40,6 +46,37 @@ describe("tools", () => {
       const { failed, text: answer } = await use(client, "check_diagram", { code });
       expect(failed, `${type}: ${answer}`).toBe(false);
     }
+  });
+
+  test("the landing page shows what the tools really answer, and draws what they really draw", async () => {
+    const { client } = await connected();
+    const section = /<section class="asked"[^]*?<\/section>/.exec(fromWeb("index.html"))![0];
+    const requests = [...section.matchAll(/<li>([^]*?)<\/li>/g)].map(([, html]) => words(html));
+    const captions = [...section.matchAll(/<figcaption>([^]*?)<\/figcaption>/g)].map(([, html]) => words(html));
+    let sheet: { id: string; name: string; type: string; revision: number } | undefined;
+    for (const [index, { request, calls }] of asked.entries()) {
+      const said = [request];
+      let view: { svg: string; changedLines: number[] } | undefined;
+      for (const { tool, ...input } of calls) {
+        const on = tool === "update_diagram" ? { diagram: sheet!.id, revision: sheet!.revision } : {};
+        const answer = await use(client, tool, { ...on, ...input });
+        if (!answer.failed) ({ data: sheet, view } = answer);
+        // The link leads to the test's own diagram.
+        said.push(tool, ...answer.text.split("\n").filter((line) => !line.startsWith("http")));
+      }
+      expect(requests[index]).toBe(said.join(" "));
+      expect(captions[index]).toBe(`Drawing ${sheet!.name} Type ${sheet!.type} Revision ${sheet!.revision}`);
+      // If only this fails, run "npm run samples".
+      const drawn = fromWeb(`public/samples/asked-${index + 1}.svg`);
+      const red = /<style>:is\(\[data-source-line.*?<\/style>/.exec(drawn)?.[0] ?? "";
+      expect(drawn.replace(red, "")).toBe(view!.svg);
+      const marked = [...red.matchAll(/="(\d+)"/g)].map(([, line]) => Number(line));
+      expect([...new Set(marked)]).toEqual(view!.changedLines);
+    }
+    expect([requests.length, captions.length]).toEqual([asked.length, asked.length]);
+    const { tools } = await client.listTools();
+    const named = words(/<dt>Tools<\/dt>([^]*?)<\/dd>/.exec(section)![1]).split(" ");
+    expect(named.toSorted()).toEqual(tools.map(({ name }) => name).toSorted());
   });
 
   test("says so when there is no room, and when a drawing was stopped", async () => {

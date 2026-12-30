@@ -7,6 +7,6 @@
     "erasableSyntaxOnly": true, "verbatimModuleSyntax": true,
     "allowImportingTsExtensions": true, "noEmit": true, "skipLibCheck": true
   },
-  "include": ["packages", "apps", "tests", "*.config.ts"],
+  "include": ["packages", "apps", "tests", "scripts", "*.config.ts"],
   "exclude": ["node_modules", "**/dist", "apps/web/public"]
 }
