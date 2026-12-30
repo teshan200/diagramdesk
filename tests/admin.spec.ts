@@ -58,6 +58,10 @@ test("an admin handles a report, an account and the log", async ({ browser }) =>
   await expect(boss.getByText(`Took down: ${name}.`)).toBeVisible();
   await expect(boss.getByRole("heading", { name: "Reports" })).toBeFocused();
   await expect(report).toHaveCount(0);
+  // Its owner keeps it, but cannot get around this with one click.
+  await ann.goto("/account/");
+  await ann.getByRole("button", { name: `Copy ${name}`, exact: true }).click();
+  await expect(ann.getByText("This diagram was taken down, so it cannot be copied.")).toBeVisible();
 
   await boss.getByRole("link", { name: "Diagrams", exact: true }).click();
   await boss.getByRole("searchbox").fill(name);

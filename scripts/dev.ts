@@ -1,8 +1,9 @@
 /** Runs the website with live reload, and the server that shared sheets need. */
 import { fileURLToPath } from "node:url";
 import { build, createServer } from "vite";
+import { leakCheck } from "../apps/server/src/leaked.ts";
 import { startServer } from "../apps/server/src/server.ts";
-import { githubFrom, listFrom } from "../apps/server/src/settings.ts";
+import { githubFrom, isOn, listFrom } from "../apps/server/src/settings.ts";
 
 const fromRoot = (path: string) => fileURLToPath(new URL(`../${path}`, import.meta.url));
 
@@ -14,6 +15,7 @@ const api = await startServer({
   port: 0,
   url: "http://localhost:5173",
   outbox: [],
+  isLeaked: isOn(process.env.CHECK_LEAKED_PASSWORDS) === false ? undefined : leakCheck(),
   // Sign up with this address to see the admin page while developing.
   admins: listFrom(process.env.ADMIN_EMAILS || "admin@example.org"),
   operator: process.env.OPERATOR || undefined,

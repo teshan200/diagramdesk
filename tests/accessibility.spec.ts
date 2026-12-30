@@ -97,6 +97,16 @@ test("a saved sheet, its history and the account page", async ({ browser }) => {
   await page.goto("/account/");
   await expect(page.getByText("Pets")).toBeVisible();
   await check(page, "my diagrams");
+  await page.getByLabel("Find").fill("zebra");
+  await check(page, "my diagrams, nothing found");
+  await page.getByLabel("Find").fill("");
+  await page.getByRole("button", { name: "Change password" }).click();
+  await page.getByLabel("Current password").fill("wrong password");
+  await page.getByLabel(/^New password/).fill("another long password");
+  await page.getByRole("button", { name: "Save password" }).click();
+  await expect(page.getByText("That is not your password.")).toBeVisible();
+  await page.getByRole("button", { name: "Change email address" }).click();
+  await check(page, "account settings");
   const viewer = await openSheet(await person(browser, failures, { account: false }), edit.split("#")[0]);
   await check(viewer, "view only");
 });

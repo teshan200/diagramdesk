@@ -1,6 +1,6 @@
 import { StrictMode, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
-import { ApiError, BASE, hasServer, send, viewLink } from "./api.ts";
+import { BASE, hasServer, send, viewLink } from "./api.ts";
 
 const REPOSITORY = "https://github.com/teshan200/diagramdesk";
 const MAX_MESSAGE = 5000;
@@ -27,8 +27,7 @@ function MessageForm({ diagram }: { diagram?: string }) {
       await send("POST", "messages", { ...fields, diagram });
       setState("sent");
     } catch (error) {
-      const tooMany = error instanceof ApiError && error.status === 429;
-      setProblem(tooMany ? "Too many messages were sent. Try again in an hour." : (error as Error).message);
+      setProblem((error as Error).message);
       setState("writing");
     }
   }

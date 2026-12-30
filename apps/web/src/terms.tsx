@@ -21,7 +21,10 @@ function WithServer() {
         <ul>
           <li>What you make stays yours. The site only stores it, and shows it to the people you share it with.</li>
           <li>You are responsible for what you save and share, and for what an app you connect does in your account.</li>
-          <li>Keep a copy of anything important. Export it as a file, or copy the code.</li>
+          <li>
+            Keep a copy of anything important. Under <a href={`${BASE}account/`}>My diagrams</a> you can download everything you own
+            in one file.
+          </li>
         </ul>
       </section>
 

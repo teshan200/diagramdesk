@@ -42,9 +42,15 @@ describe("settings", () => {
     [{ MESSAGES_TO: "me" }, "MESSAGES_TO must be"],
     [{ HTTPS_DAYS: "forever" }, "HTTPS_DAYS must be"],
     [{ BACKUP_DAYS: "some" }, "BACKUP_DAYS must be"],
+    [{ CHECK_LEAKED_PASSWORDS: "maybe" }, "CHECK_LEAKED_PASSWORDS must be"],
     [{ ACCOUNT_MB: "0" }, "ACCOUNT_MB must be"],
   ])("%j is refused", (env, message) => {
     expect(readSettings(env).problems).toEqual([expect.stringContaining(message)]);
+  });
+
+  test("leaked passwords are looked for unless that is turned off", () => {
+    const checks = (CHECK_LEAKED_PASSWORDS?: string) => readSettings({ CHECK_LEAKED_PASSWORDS }).checkLeaks;
+    expect([checks(), checks(""), checks("on"), checks("off"), checks(" OFF ")]).toEqual([true, true, true, false, false]);
   });
 
   test("everything wrong is named at once", () => {

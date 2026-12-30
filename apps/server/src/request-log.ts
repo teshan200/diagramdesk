@@ -10,9 +10,9 @@ export function kindOf(path: string): string {
   if (/^\/(?:assets|fonts)\//.test(path)) return `/${path.split("/")[1]}/:file`;
   const sheet = /^\/api\/sheets\/[^/]+(?:\/(links|events|join|leave|versions)(?:\/\d+(\/restore)?)?)?$/.exec(path);
   if (sheet) return `/api/sheets/:id${sheet[1] ? `/${sheet[1]}` : ""}${/\d(?:\/restore)?$/.test(path) && sheet[1] === "versions" ? "/:number" : ""}${sheet[2] ?? ""}`;
-  if (/^\/api\/(?:sheets|apps|apps\/disconnect|messages|about|options|health|admin|admin\/(?:setup|enter|leave|search|act))$/.test(path)) return path;
+  if (/^\/api\/(?:sheets|account|download|apps|apps\/disconnect|messages|about|options|health|admin|admin\/(?:setup|enter|leave|search|act))$/.test(path)) return path;
   if (/^\/api\/auth\/reset-password\/./.test(path)) return "/api/auth/reset-password/:token";
-  const auth = /^\/api\/auth\/(?:(?:sign-in|sign-up)\/(?:email|social)|callback\/github|oauth2\/(?:authorize|consent|continue|token|revoke)|sign-out|get-session|verify-email|request-password-reset|reset-password|delete-user|jwks)$/;
+  const auth = /^\/api\/auth\/(?:(?:sign-in|sign-up)\/(?:email|social)|callback\/github|oauth2\/(?:authorize|consent|continue|token|revoke)|sign-out|get-session|verify-email|request-password-reset|reset-password|change-password|change-email|revoke-other-sessions|delete-user|jwks)$/;
   if (auth.test(path)) return path;
   const wellKnown = /^\/\.well-known\/(?:oauth-protected-resource|oauth-authorization-server|openid-configuration)/.exec(path);
   return wellKnown?.[0] ?? "(other)";

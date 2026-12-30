@@ -2,10 +2,11 @@ import { getConnInfo } from "@hono/node-server/conninfo";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { streamSSE } from "hono/streaming";
+import { stream, streamSSE } from "hono/streaming";
 import { createAdmin } from "./admin.ts";
 import { ADDRESS_HEADER, type Auth } from "./auth.ts";
 import { createConnector } from "./connector.ts";
+import { fileNames, zip } from "./download.ts";
 import { RateLimit } from "./limits.ts";
 import { requestLine } from "./request-log.ts";
 import type { Mail, SendMail } from "./mail.ts";
@@ -37,8 +38,10 @@ export interface Limits {
   message: number;
   /** Live connections one address may hold open. */
   watch: number;
+  /** Times one account may download everything it has, per hour. */
+  download: number;
 }
-export const defaultLimits: Limits = { auth: true, connector: 60, create: 20, message: 5, save: 240, read: 600, wrongKey: 30, watch: 40 };
+export const defaultLimits: Limits = { auth: true, connector: 60, create: 20, download: 10, message: 5, save: 240, read: 600, wrongKey: 30, watch: 40 };
 
 interface Options {
   store: SheetStore;
@@ -48,7 +51,7 @@ interface Options {
   /** For development and tests: mail that would have been sent, readable by anyone. */
   outbox?: Mail[];
   /** What the privacy page says about this copy. */
-  about?: { operator: string | null; contact: string | null; backupDays: number };
+  about?: { operator: string | null; contact: string | null; backupDays: number; checksLeaks: boolean };
   /** Where the contact form sends messages. Never shown to visitors. Without it there is no form. */
   messages?: { to: string; send: SendMail };
   /** Bytes left on the disk, for the admin page. */
@@ -97,6 +100,7 @@ export function createApp({ store, auth, url, outbox, about, messages, freeSpace
   const saves = new RateLimit(limits.save);
   const reads = new RateLimit(limits.read);
   const wrongKeys = new RateLimit(limits.wrongKey);
+  const downloads = new RateLimit(limits.download, Date.now, HOUR);
   const messagesFrom = new RateLimit(limits.message, Date.now, HOUR);
   const messagesInAll = new RateLimit(Math.max(MAX_MESSAGES, limits.message), Date.now, HOUR);
   const watchers = new Map<string, Set<Watcher>>();
@@ -212,7 +216,7 @@ export function createApp({ store, auth, url, outbox, about, messages, freeSpace
   });
 
   api.get("/options", (c) => c.json(auth.ways));
-  api.get("/about", (c) => c.json({ ...(about ?? { operator: null, contact: null, backupDays: 0 }), form: Boolean(messages), reports: Boolean(messages) || auth.hasAdmins }));
+  api.get("/about", (c) => c.json({ ...(about ?? { operator: null, contact: null, backupDays: 0, checksLeaks: false }), form: Boolean(messages), reports: Boolean(messages) || auth.hasAdmins }));
   if (outbox) api.get("/outbox", (c) => c.json(outbox));
 
   if (messages || auth.hasAdmins) {
@@ -266,6 +270,37 @@ export function createApp({ store, auth, url, outbox, about, messages, freeSpace
     return auth.handler(new Request(c.req.raw, { headers }));
   };
   api.on(["GET", "POST"], "/auth/*", toAuth);
+
+  api.get("/account", within(reads), async (c) => {
+    const facts = await auth.facts(c.req.raw.headers);
+    return facts ? c.json(facts) : signInFirst(c);
+  });
+  /** All diagrams an account owns, in one file. */
+  api.get("/download", within(reads), async (c) => {
+    const user = await userOf(c);
+    if (!user) return signInFirst(c);
+    if (!downloads.allow(user)) {
+      c.header("Retry-After", "3600");
+      return fail(c, 429, "You have downloaded everything several times. Try again in an hour.");
+    }
+    const owned = store.list(user).filter((sheet) => sheet.role === "owner");
+    const nameOf = fileNames(".puml");
+    const files = function* () {
+      for (const { id, changedAt } of owned) {
+        // It may be deleted while the others are still being packed.
+        const sheet = store.get(id);
+        if (sheet) yield { name: nameOf(sheet.name), text: sheet.source, changedAt };
+      }
+    };
+    c.header("Content-Type", "application/zip");
+    c.header("Content-Disposition", 'attachment; filename="diagrams.zip"');
+    return stream(c, async (answer) => {
+      for await (const piece of zip(files())) {
+        if (answer.aborted) return;
+        await answer.write(piece);
+      }
+    });
+  });
 
   api.get("/apps", within(reads), async (c) => {
     const user = await userOf(c);

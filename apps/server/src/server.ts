@@ -10,7 +10,7 @@ import { backUpDaily, type BackupOptions } from "./backup.ts";
 import type { Mail } from "./mail.ts";
 import { SheetStore } from "./store.ts";
 
-export interface ServerOptions extends Partial<Pick<AuthOptions, "sendMail" | "admins" | "github" | "blockedDomains" | "secret" | "fetchAppDetails">> {
+export interface ServerOptions extends Partial<Pick<AuthOptions, "sendMail" | "admins" | "github" | "blockedDomains" | "secret" | "isLeaked" | "fetchAppDetails">> {
   /** Where accounts and sheets are kept, or ":memory:". */
   database: string;
   /** Room for one account's sheets, with their history. */
@@ -102,6 +102,7 @@ export async function startServer(options: ServerOptions) {
     github,
     blockedDomains,
     admins: options.admins,
+    isLeaked: options.isLeaked,
     fetchAppDetails: options.fetchAppDetails,
     limited: limits?.auth ?? defaultLimits.auth,
     isBlocked: (id) => store.isBlocked(id),
@@ -112,7 +113,7 @@ export async function startServer(options: ServerOptions) {
     auth,
     url,
     outbox,
-    about: { operator: operator ?? null, contact: contact ?? null, backupDays: backups?.keepDays ?? 0 },
+    about: { operator: operator ?? null, contact: contact ?? null, backupDays: backups?.keepDays ?? 0, checksLeaks: Boolean(options.isLeaked) },
     messages: messagesTo && sendMail ? { to: messagesTo, send: sendMail } : undefined,
     freeSpace: database === ":memory:" ? undefined : () => freeSpace(dirname(database)),
     site,

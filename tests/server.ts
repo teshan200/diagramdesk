@@ -11,6 +11,7 @@ await startServer({
   contact: "privacy@example.org",
   messagesTo: "owner@example.org",
   view: fileURLToPath(new URL("../apps/server/dist/view.js", import.meta.url)),
+  isLeaked: async (password) => password === "a leaked password",
   // Stands in for the page where a chat app describes itself.
   fetchAppDetails: async (input) =>
     Response.json({

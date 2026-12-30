@@ -1,3 +1,4 @@
+import { vi } from "vitest";
 import { codeAt, stepAt } from "../src/codes.ts";
 import type { Mail } from "../src/mail.ts";
 import { startServer, type ServerOptions } from "../src/server.ts";
@@ -61,3 +62,25 @@ export async function startWorld(options: Partial<ServerOptions> = {}) {
 }
 export type World = Awaited<ReturnType<typeof startWorld>>;
 export type Person = ReturnType<World["person"]>;
+
+export const GITHUB = { clientId: "id", clientSecret: "secret" };
+/** Stands in for github.com, and lets every other request through. */
+export function pretendGitHub(email: string, verified = true, id = 7) {
+  const real = globalThis.fetch;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.startsWith("https://github.com/login/oauth/access_token")) return Response.json({ access_token: "t", token_type: "bearer", scope: "" });
+    if (url === "https://api.github.com/user") return Response.json({ id, login: "someone", name: "Some One", email, avatar_url: "" });
+    if (url === "https://api.github.com/user/emails") return Response.json([{ email, primary: true, verified, visibility: null }]);
+    if (/^https:\/\/([^/]+\.)?github\.com/.test(url)) throw new Error(`Unexpected request to ${url}`);
+    return real(input, init);
+  });
+}
+
+/** Signs in with GitHub, and returns where that leads. */
+export async function viaGitHub(who: Person) {
+  const start = await who.call("POST", "/auth/sign-in/social", { provider: "github", callbackURL: "/account/", errorCallbackURL: "/account/" });
+  const state = new URL(start.json.url).searchParams.get("state");
+  const back = await who.send(`/api/auth/callback/github?code=abc&state=${state}`);
+  return back.headers.get("location")!;
+}

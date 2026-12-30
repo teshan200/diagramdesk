@@ -47,7 +47,8 @@ test("a forgotten password can be replaced", async ({ browser }) => {
   const page = await person(browser, failures, { account: false });
   const email = await signUp(page);
   await page.goto("/account/");
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill("not the password");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -62,6 +63,9 @@ test("a forgotten password can be replaced", async ({ browser }) => {
   await page.goto(await mailedLink(page, email));
   await expect(page.getByRole("heading", { name: "Choose a new password" })).toBeVisible();
   expect(page.url()).not.toContain("token");
+  await page.getByRole("textbox", { name: /^New password/ }).fill("a leaked password");
+  await page.getByRole("button", { name: "Save password" }).click();
+  await expect(page.getByRole("alert")).toContainText("list of leaked passwords");
   await page.getByRole("textbox", { name: /^New password/ }).fill("a different password");
   await page.getByRole("button", { name: "Save password" }).click();
   await expect(page.getByRole("status")).toContainText("saved");
@@ -75,10 +79,10 @@ test("deleting an account signs out and removes it", async ({ browser }) => {
   const page = await person(browser, failures);
   await page.goto("/account/");
   await page.getByRole("button", { name: "Delete account" }).click();
-  await page.getByLabel("Password").fill("wrong password");
+  await page.getByLabel("Password", { exact: true }).fill("wrong password");
   await page.getByRole("button", { name: "Delete my account" }).click();
-  await expect(page.getByRole("alert")).toHaveText("That is not your password.");
-  await page.getByLabel("Password").fill(PASSWORD);
+  await expect(page.getByText("That is not your password.")).toBeVisible();
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Delete my account" }).click();
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
 });
@@ -124,7 +128,11 @@ test("the account pages fit a phone", async ({ browser }) => {
   await page.getByRole("menuitem", { name: "My diagrams" }).click();
   await expect(page.getByRole("link", { name: "Pets" })).toBeVisible();
   expect(await fits()).toBe(true);
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: "Change password" }).click();
+  await page.getByRole("button", { name: "Change email address" }).click();
+  await page.setViewportSize({ width: 320, height: 640 });
+  expect(await fits()).toBe(true);
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   expect(await fits()).toBe(true);
 });

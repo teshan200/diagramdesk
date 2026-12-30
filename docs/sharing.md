@@ -26,8 +26,16 @@ People sign in with an email address and password, or with GitHub. [Better Auth]
 - Known temporary email services are refused. New ones appear all the time, so no list catches every one. Add more with `BLOCKED_EMAIL_DOMAINS`.
 - Answers, and the time they take, are the same whether or not an address has an account.
 - After 10 wrong passwords for one account, whichever addresses they come from, further tries from unknown browsers are refused for up to 15 minutes. Browsers that have been in the account before are counted by themselves, so strangers cannot lock the owner out. Choosing a new password by mail also works at any time.
+- New passwords are looked up in [Have I Been Pwned](https://haveibeenpwned.com/Passwords) and refused when they are known from a leak. Only the first 5 of the 40 characters of the password's SHA-1 hash are sent. If there is no answer within 2 seconds, the password is accepted. `CHECK_LEAKED_PASSWORDS=off` turns this off.
 - Changing a forgotten password signs out every device and disconnects every app.
-- Deleting an account deletes the sheets it owns and disconnects its apps.
+
+Under My diagrams, people can change these things themselves:
+
+- **Password.** Needs the current one, and signs out other devices. Connected apps stay connected. A message goes to the account's address. Accounts that only use GitHub can ask for a link by mail to add a password.
+- **Email address.** Needs the password, or a GitHub sign-in within the last hour. It changes once the link sent to the new address is opened in a browser that is signed in to the account, so nobody can give their account the address of someone else. The old address gets a warning right away. An address in `ADMIN_EMAILS` cannot be changed until it is taken out of there.
+- **Other devices.** One button signs them all out.
+- **A copy of everything.** All sheets the account owns, as `.puml` files in one `.zip`, up to 10 times an hour.
+- **Deleting the account.** Needs the password, or a GitHub sign-in within the last hour. It deletes the sheets it owns and disconnects its apps.
 
 ## Live updates
 
@@ -70,6 +78,7 @@ npm start
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | none | Turns on GitHub sign-in |
 | `SMTP_URL`, `MAIL_FROM` | none | Turns on email sign-in |
 | `BLOCKED_EMAIL_DOMAINS` | none | More email domains to refuse |
+| `CHECK_LEAKED_PASSWORDS` | `on` | Looks up new passwords in Have I Been Pwned. `off` accepts leaked ones, and asks nobody |
 | `AUTH_SECRET` | made on first start | Signs sessions. Kept in `auth-secret` beside the database unless you set it. At least 32 characters |
 | `PORT` | `8080` | Port to listen on |
 | `HOST` | `127.0.0.1` | Set to `0.0.0.0` to accept other computers |

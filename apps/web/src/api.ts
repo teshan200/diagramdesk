@@ -52,7 +52,8 @@ export const editLink = (id: string, key: string) => `${viewLink(id)}#${key}`;
 /** Where to report a shared diagram. */
 export const reportLink = (id: string) => `${BASE}about/?report=${id}`;
 
-export async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
+/** Asks the server for something, and throws an ApiError unless that went well. */
+async function ask(method: string, path: string, body?: unknown): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(API + path, {
@@ -63,20 +64,26 @@ export async function send<T>(method: string, path: string, body?: unknown): Pro
   } catch {
     throw new ApiError(0, "The server did not answer. Check your connection and try again.");
   }
-  const text = await response.text();
-  let answer: any = null;
+  if (response.ok) return response;
+  const answer = parse(await response.text());
+  // Our own server says how long to wait. The sign-in library does not.
+  const reason =
+    response.status === 429
+      ? (answer?.error ?? "Too many tries. Wait a few minutes.")
+      : (answer?.error ?? answer?.message ?? "The server had a problem. Try again in a moment.");
+  throw new ApiError(response.status, reason, answer?.code);
+}
+
+function parse(text: string): any {
   try {
-    answer = JSON.parse(text);
+    return JSON.parse(text);
   } catch {
     // Not our server's answer. The status still says enough.
+    return null;
   }
-  if (!response.ok) {
-    const fallback =
-      response.status === 429 ? "Too many tries. Wait a few minutes." : "The server had a problem. Try again in a moment.";
-    throw new ApiError(response.status, response.status === 429 ? fallback : (answer?.error ?? answer?.message ?? fallback), answer?.code);
-  }
-  return answer;
 }
+
+export const send = async <T>(method: string, path: string, body?: unknown): Promise<T> => parse(await (await ask(method, path, body)).text());
 
 export interface ConnectedApp {
   id: string;
@@ -103,6 +110,19 @@ export const whoAmI = () =>
         () => null,
       )
     : Promise.resolve(null));
+
+/** How someone signs in, and where else they are signed in. */
+export interface AccountFacts {
+  password: boolean;
+  github: boolean;
+  /** Other browsers that are signed in. */
+  elsewhere: number;
+  /** The server can send mail, which a new address or a first password needs. */
+  mail: boolean;
+}
+export const readAccount = () => send<AccountFacts>("GET", "account");
+/** Every diagram someone owns, as one zip file. */
+export const readEverything = async () => (await ask("GET", "download")).blob();
 
 export const saveToAccount = (sheet: SavedSheet) =>
   send<OpenedSheet>("POST", "sheets", { name: sheet.name, source: sheet.source });

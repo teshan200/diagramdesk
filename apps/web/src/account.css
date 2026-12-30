@@ -94,6 +94,7 @@
 }
 .switch button,
 .apps button,
+.setting-list li > button,
 .diagrams button {
   min-height: 24px;
   text-decoration: underline;
@@ -119,11 +120,69 @@
 .account-head h2 {
   margin: 0;
 }
+.find-bar {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  margin-bottom: 8px;
+  padding: 8px 0;
+  background: var(--desk);
+}
+.find-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+.find-fields label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.find-fields label:first-child {
+  flex: 1 1 260px;
+}
+.find-fields :is(input, select) {
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--field);
+  border-radius: 0;
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+}
+.find-fields input {
+  flex: 1;
+  min-width: 0;
+}
+.account .find-bar [role="status"] {
+  margin: 8px 0 0;
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+.diagrams :is(a, button) {
+  /* Room for the bar above, which would otherwise cover what has the focus. */
+  scroll-margin-top: 110px;
+}
 .diagrams {
   width: 100%;
   border: 1px solid var(--ink);
   border-collapse: collapse;
   background: var(--panel);
+}
+/* Fixed, or the columns would jump while someone types in the field above. */
+@media (min-width: 641px) {
+  .diagrams {
+    table-layout: fixed;
+  }
+  .diagrams th:nth-child(2) {
+    width: 18%;
+  }
+  .diagrams th:nth-child(n + 3) {
+    width: 142px;
+  }
+  .diagrams th:nth-child(4) {
+    width: 170px;
+  }
 }
 .diagrams :is(th, td) {
   padding: 10px 12px;
@@ -141,6 +200,10 @@
 }
 .diagrams td:last-child {
   text-align: right;
+  white-space: nowrap;
+}
+.diagrams button + button {
+  margin-left: 18px;
 }
 .diagrams tr:last-child td {
   border-bottom: 0;
@@ -149,6 +212,48 @@
   margin-top: 56px;
   padding-top: 20px;
   border-top: 1px solid var(--rule);
+}
+.settings .account-head {
+  margin-bottom: 12px;
+}
+.setting-list {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--ink);
+  background: var(--panel);
+  list-style: none;
+}
+.setting-list li {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) auto;
+  gap: 2px 16px;
+  align-items: baseline;
+  padding: 10px 12px;
+}
+.setting-list li + li {
+  border-top: 1px solid var(--rule);
+}
+.setting-list h4 {
+  margin: 0;
+  font: 400 18px/1.25 var(--lettering);
+}
+.setting-now {
+  overflow-wrap: anywhere;
+}
+.setting-more {
+  grid-column: 2 / -1;
+}
+.setting-more form {
+  margin: 14px 0 8px;
+}
+.account .setting-more form input {
+  background: var(--desk);
+}
+.account .setting-more p:last-child {
+  margin-bottom: 6px;
+}
+.account [hidden] {
+  display: none;
 }
 .apps {
   max-width: 62ch;
@@ -376,6 +481,19 @@
 @media (max-width: 640px) {
   .kept div {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .setting-list li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .setting-now {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .setting-more {
+    grid-column: 1 / -1;
+  }
+  .find-fields label:first-child {
+    flex-basis: 100%;
   }
   .account {
     padding-top: 28px;

@@ -117,6 +117,7 @@ describe("the request log", () => {
     expect(["/", "/admin/", "/s/Ab-3", "/assets/big-1a.js", "/mcp"].map(kindOf)).toEqual(["/", "/admin/", "/s/:id", "/assets/:file", "/mcp"]);
     expect(kindOf("/api/sheets/abc/versions/12/restore")).toBe("/api/sheets/:id/versions/:number/restore");
     expect(kindOf("/api/sheets/12")).toBe("/api/sheets/:id");
+    for (const path of ["/api/account", "/api/download", "/api/auth/change-email", "/api/auth/change-password", "/api/auth/revoke-other-sessions"]) expect(kindOf(path)).toBe(path);
     expect(kindOf("/api/auth/reset-password/s3cr3t")).toBe("/api/auth/reset-password/:token");
     expect(kindOf("/.well-known/oauth-protected-resource/mcp")).toBe("/.well-known/oauth-protected-resource");
     for (const path of ["/x\n2026 GET / 200", "/admin/ann@example.org", "/api/ann", "/api/auth/ann@example.org", "/edit", "/.env"]) expect(kindOf(path)).toBe("(other)");

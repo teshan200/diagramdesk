@@ -47,7 +47,7 @@ function AccountPage() {
         {!hasServer ? (
           <p>This copy of Diagram Desk has no accounts. The editor works without one.</p>
         ) : account === undefined ? null : account && !resetting ? (
-          <Diagrams account={account} />
+          <Diagrams account={account} error={query.get("error")} moved={query.get("address") === "new"} />
         ) : (
           <SignIn forApp={Boolean(request)} token={query.get("token")} error={query.get("error")} />
         )}

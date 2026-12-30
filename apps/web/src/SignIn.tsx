@@ -32,6 +32,8 @@ function explain(code: string): string {
       return "Almost done. Sign in here with the password you chose, and we send a new link that works in this browser. If you did not create an account, close this page.";
     case "account_not_linked":
       return "Someone started an account with this address and never confirmed it. If it was you, sign in with its password. If not, choose a new password below to take it over.";
+    case "change_elsewhere":
+      return "Sign in to your account here, then open the link in that message again. If you did not ask for a new address, close this page.";
     case "blocked":
       return BLOCKED;
     case "access_denied":
@@ -40,6 +42,17 @@ function explain(code: string): string {
       return "Signing in did not work. Try again.";
   }
 }
+
+/** While developing, mail is kept here instead of being sent. */
+export const TestOutbox = () =>
+  import.meta.env.DEV && (
+    <>
+      {" "}
+      <a href={`${API}outbox`} target="_blank" rel="noreferrer">
+        Development: open the test outbox
+      </a>
+    </>
+  );
 
 export function SignIn({ forApp, token, error }: { forApp: boolean; token: string | null; error: string | null }) {
   const [step, setStep] = useState<Step>(token ? "reset" : "sign-in");
@@ -183,14 +196,7 @@ export function SignIn({ forApp, token, error }: { forApp: boolean; token: strin
         {sent && (
           <p className="sent-note">
             {sent}
-            {import.meta.env.DEV && (
-              <>
-                {" "}
-                <a href={`${API}outbox`} target="_blank" rel="noreferrer">
-                  Development: open the test outbox
-                </a>
-              </>
-            )}
+            <TestOutbox />
           </p>
         )}
       </div>

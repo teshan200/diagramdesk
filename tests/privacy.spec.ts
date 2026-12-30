@@ -10,6 +10,7 @@ test("the privacy page says who runs the site, and visiting sets no cookies", as
   await expect(page.getByText("This site is run by Test Operator")).toBeVisible();
   await expect(page.getByRole("link", { name: "privacy@example.org" })).toHaveAttribute("href", "mailto:privacy@example.org");
   await expect(page.getByRole("term")).toHaveText(["Email address", "Password", "Sign-ins", "Diagrams", "Connected apps", "Takedowns and blocks"]);
+  await expect(page.getByText("Have I Been Pwned")).toBeVisible();
   for (const path of ["/edit/", "/account/", "/connect/"]) {
     await page.goto(path);
     await expect(page.getByRole("heading").first()).toBeVisible();

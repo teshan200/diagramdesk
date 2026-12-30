@@ -2,8 +2,8 @@ import { cimd, type CimdOptions } from "@better-auth/cimd";
 import { fetchClientMetadataResource } from "@better-auth/cimd/node";
 import { mcp, requireMcpAuth } from "@better-auth/mcp";
 import { betterAuth, type BetterAuthOptions } from "better-auth";
-import { APIError, createAuthMiddleware } from "better-auth/api";
-import { hashPassword, verifyPassword } from "better-auth/crypto";
+import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
+import { hashPassword, verifyJWT, verifyPassword } from "better-auth/crypto";
 import { getMigrations } from "better-auth/db/migration";
 import { jwt } from "better-auth/plugins";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -32,6 +32,8 @@ export interface AuthOptions {
   isBlocked(user: string): boolean;
   /** Addresses of the people who may open the admin page. */
   admins?: string[];
+  /** Whether a password is known from a leak. Without it, new passwords are not looked up. */
+  isLeaked?: (password: string) => Promise<boolean>;
   /** Reads how an app describes itself, from the address that is its id. Replaced in tests. */
   fetchAppDetails?: CimdOptions["fetchClientMetadataResource"];
 }
@@ -46,14 +48,30 @@ export interface ConnectedApp {
   name: string;
   since: number;
 }
+/** What the settings of an account need to know about it. */
+export interface AccountFacts {
+  password: boolean;
+  github: boolean;
+  /** Browsers that are signed in, besides the one that asks. */
+  elsewhere: number;
+  /** Without a mail service, neither the address nor a first password can be set. */
+  mail: boolean;
+}
 
 /** The one thing a connected app can be allowed: reading and changing diagrams. */
 const SCOPE = "diagrams";
 const MINUTES = 60;
+/** Without a password, someone must have signed in this recently to change or delete the account. */
+const FRESH = 60 * MINUTES;
 /** Sign-ups that were never confirmed are deleted after this. */
 const UNCONFIRMED_DAYS = 7;
 const BLOCKED = "This account is blocked.";
 const THROWAWAY = "Temporary email addresses cannot be used here. Use one you will keep.";
+const LEAKED = "This password is on a list of leaked passwords, which others try first. Choose another one.";
+const SHORTEST_PASSWORD = 10;
+const LONGEST_PASSWORD = 128;
+/** Where a new password is chosen, and what it is called there. */
+const NEW_PASSWORD: Record<string, string> = { "/sign-up/email": "password", "/change-password": "newPassword", "/reset-password": "newPassword" };
 
 /** Takes away everything an app was given, or everything all apps were given. */
 function disconnectApps(db: DatabaseSync, user: string, client: string | null) {
@@ -82,13 +100,13 @@ const SIGNED_UP_HERE = "diagramdesk.signed_up_here";
 const PASSWORDS_AT_ONCE = 2;
 const PASSWORDS_WAITING = 50;
 /** These answers take at least this long, so that their timing does not show who has an account. */
-const QUIET_PATHS = /\/(?:request-password-reset|sign-up\/email)$/;
+const QUIET_PATHS = /\/(?:request-password-reset|sign-up\/email|change-email)$/;
 const QUIET_TIME = 250;
 /** How long a stopping server waits for mail that is still being sent. */
 const LAST_MAIL = 10_000;
 
 export async function createAuth(given: AuthOptions) {
-  const { db, url, secret, sendMail, github, blockedDomains, limited, onUserDeleted, isBlocked, admins = [] } = given;
+  const { db, url, secret, sendMail, github, blockedDomains, limited, onUserDeleted, isBlocked, isLeaked, admins = [] } = given;
   const resource = `${url}/mcp`;
 
   const disconnect = (user: string, client: string | null) => disconnectApps(db, user, client);
@@ -123,6 +141,12 @@ export async function createAuth(given: AuthOptions) {
       console.error("Could not send mail:", error);
     }
   };
+  const passwordOf = (user: string) => db.prepare(`SELECT "password" FROM "account" WHERE "userId" = ? AND "providerId" = 'credential'`).get(user)?.password as string | null | undefined;
+  const wrongPassword = () => new APIError("BAD_REQUEST", { code: "INVALID_PASSWORD", message: "That is not the password of this account." });
+
+  /** What a link in a mail says. Null when it is not from this server, or too old. */
+  const readLink = (token: unknown) => verifyJWT<{ email?: string; updateTo?: string; userId?: string }>(String(token), secret);
+
   const options = {
     appName: "Diagram Desk",
     baseURL: url,
@@ -134,8 +158,8 @@ export async function createAuth(given: AuthOptions) {
     emailAndPassword: {
       enabled: Boolean(sendMail),
       requireEmailVerification: true,
-      minPasswordLength: 10,
-      maxPasswordLength: 128,
+      minPasswordLength: SHORTEST_PASSWORD,
+      maxPasswordLength: LONGEST_PASSWORD,
       revokeSessionsOnPasswordReset: true,
       resetPasswordTokenExpiresIn: 30 * MINUTES,
       // Whoever knew the old password may have connected an app.
@@ -169,14 +193,24 @@ export async function createAuth(given: AuthOptions) {
       sendOnSignIn: true,
       autoSignInAfterVerification: true,
       expiresIn: 60 * MINUTES,
-      sendVerificationEmail: ({ user, url: link }) =>
-        send(
+      sendVerificationEmail: async ({ user, url: link, token }) => {
+        if ((await readLink(token))?.updateTo) {
+          return send(
+            user.email,
+            "Confirm your new email address",
+            "Open this link within an hour to use this address for your Diagram Desk account. It only works in a browser where you are signed in:",
+            link,
+            "If you did not ask for this, ignore this message.",
+          );
+        }
+        return send(
           user.email,
           "Confirm your email address",
           "Open this link within an hour to finish creating your Diagram Desk account:",
           link,
           "If you did not ask for this, ignore this message.",
-        ),
+        );
+      },
     },
     // Tokens only come from the connector's own sign-in. Apps cannot be registered by hand.
     disabledPaths: [
@@ -187,6 +221,17 @@ export async function createAuth(given: AuthOptions) {
       "/oauth2/client/rotate-secret",
       "/oauth2/update-consent",
       "/oauth2/delete-consent",
+      // Not used here, so a borrowed session should not reach them either.
+      "/link-social",
+      "/unlink-account",
+      "/list-accounts",
+      "/account-info",
+      "/get-access-token",
+      "/refresh-token",
+      "/update-user",
+      "/list-sessions",
+      "/revoke-session",
+      "/revoke-sessions",
     ],
     plugins: [
       jwt({ disableSettingJwtHeader: true }),
@@ -232,22 +277,45 @@ export async function createAuth(given: AuthOptions) {
       // The rule under "user" also covers this, but there the refusal looks like a
       // success, and people would wait for a message that never comes.
       before: createAuthMiddleware(async (context) => {
-        if (context.path === "/verify-email") {
-          const [, claims = ""] = String(context.query?.token).split(".");
-          let email: unknown;
-          try {
-            email = JSON.parse(Buffer.from(claims, "base64url").toString()).email;
-          } catch {}
-          // Whether the link is genuine is checked after this.
-          const account = typeof email === "string" ? userAt(email) : undefined;
+        const link = context.path === "/verify-email" ? await readLink(context.query?.token) : null;
+        if (link?.updateTo) {
+          // Only for whoever is signed in to the account. Otherwise a stranger could give
+          // their own account the address of someone who just opens a link in a mail.
+          const session = await getSessionFromCtx(context);
+          if (!session || session.user.id !== link.userId) throw context.redirect(`${url}/account/?error=change_elsewhere`);
+          if (session.user.email === link.email && userAt(link.updateTo)) throw context.redirect(`${url}/account/?error=address_taken`);
+          // A link to choose a new password may still wait in the old mailbox.
+          db.prepare(`DELETE FROM "verification" WHERE "identifier" LIKE 'reset-password:%' AND "value" = ?`).run(session.user.id);
+        } else if (link?.email) {
+          const account = userAt(link.email);
           if (account && !account.confirmed) {
             const [given, right] = [context.getCookie(SIGNED_UP_HERE) ?? "", signedUp(String(account.id))].map((text) => Buffer.from(text));
             if (given!.length !== right!.length || !timingSafeEqual(given!, right!)) throw context.redirect(`${url}/account/?error=other_browser`);
           }
         }
-        const email: unknown = context.path === "/sign-up/email" ? context.body?.email : undefined;
+        const moving = context.path === "/change-email";
+        const session = moving || context.path === "/delete-user" ? await getSessionFromCtx(context) : null;
+        if (moving && session && admins.includes(session.user.email.toLowerCase())) {
+          // Whoever gets the old mailbox later could otherwise become an admin with it.
+          throw new APIError("FORBIDDEN", { code: "ADMIN_ADDRESS", message: "This address opens the admin page. First take it out of ADMIN_EMAILS in the server's settings." });
+        }
+        const email: unknown = context.path === "/sign-up/email" ? context.body?.email : moving ? context.body?.newEmail : undefined;
         if (typeof email === "string" && isThrowaway(email, blockedDomains)) {
           throw new APIError("FORBIDDEN", { code: "THROWAWAY_EMAIL", message: THROWAWAY });
+        }
+        // Someone at an open laptop has a session, but not the password.
+        const hash = session && passwordOf(session.user.id);
+        if (hash) {
+          const password: unknown = context.body?.password;
+          if (typeof password !== "string" || !password || password.length > LONGEST_PASSWORD) throw wrongPassword();
+          // For deleting, the library checks it.
+          if (moving && !(await context.context.password.verify({ hash, password }))) throw wrongPassword();
+        } else if (moving && session && Date.now() - session.session.createdAt.getTime() > FRESH * 1000) {
+          throw new APIError("FORBIDDEN", { code: "SESSION_NOT_FRESH", message: "Sign out and in again first." });
+        }
+        const chosen: unknown = context.body?.[NEW_PASSWORD[context.path] ?? ""];
+        if (isLeaked && typeof chosen === "string" && chosen.length >= SHORTEST_PASSWORD && chosen.length <= LONGEST_PASSWORD && (await isLeaked(chosen))) {
+          throw new APIError("BAD_REQUEST", { code: "LEAKED_PASSWORD", message: LEAKED });
         }
         // Refused before the password is looked at, and also for addresses without an account.
         const guessed: unknown = limited && context.path === "/sign-in/email" ? context.body?.email : undefined;
@@ -261,7 +329,44 @@ export async function createAuth(given: AuthOptions) {
         }
       }),
       after: createAuthMiddleware(async (context) => {
-        const { returned, newSession } = context.context;
+        const { returned, newSession, session } = context.context;
+        if (session && !(returned instanceof APIError)) {
+          const [{ email }, here] = [session.user, `${url}/account/`];
+          if (context.path === "/change-password") {
+            inBackground(
+              send(
+                email,
+                "Your password was changed",
+                "The password of your Diagram Desk account was just changed.",
+                `If that was not you, choose a new one now. Open this page, then "Forgot your password?": ${here}`,
+              ),
+            );
+          }
+          if (context.path === "/change-email") {
+            const to = String(context.body.newEmail).toLowerCase();
+            inBackground(
+              send(
+                email,
+                "Your email address is about to change",
+                `Someone who is signed in to your Diagram Desk account wants to use ${to} instead of this address. It changes when they open the link we sent there.`,
+                `If that was not you, choose a new password now. That signs out everyone else and stops the change. Open this page, then "Forgot your password?": ${here}`,
+                `If you cannot get in any more, this page says who to ask: ${url}/privacy/`,
+              ),
+            );
+            // The person who asked is not told, because that would show who has an account.
+            if (userAt(to)) {
+              inBackground(
+                send(
+                  to,
+                  "You already have an account",
+                  "Someone wants to use this address for another Diagram Desk account, but it already has one.",
+                  `If that was you, sign in to this account instead, or delete it first and then try again: ${here}`,
+                  "If it was not, you can ignore this message.",
+                ),
+              );
+            }
+          }
+        }
         const wrong = returned instanceof APIError && returned.status === "UNAUTHORIZED";
         const guessed: unknown = limited && context.path === "/sign-in/email" ? context.body?.email : undefined;
         if (typeof guessed === "string" && !wrong) guesses.takeBack(guessed, context.getCookie(KNOWN_BROWSER));
@@ -307,8 +412,9 @@ export async function createAuth(given: AuthOptions) {
         }
       },
       deleteUser: { enabled: true, afterDelete: async (user) => onUserDeleted(user.id) },
+      changeEmail: { enabled: true },
     },
-    session: { expiresIn: 30 * 24 * 60 * MINUTES, updateAge: 24 * 60 * MINUTES },
+    session: { expiresIn: 30 * 24 * 60 * MINUTES, updateAge: 24 * 60 * MINUTES, freshAge: FRESH },
     rateLimit: {
       enabled: limited,
       storage: "memory",
@@ -325,6 +431,9 @@ export async function createAuth(given: AuthOptions) {
         "/sign-up/email": { window: 10 * MINUTES, max: 5 },
         "/send-verification-email": { window: 10 * MINUTES, max: 5 },
         "/request-password-reset": { window: 10 * MINUTES, max: 5 },
+        "/change-email": { window: 10 * MINUTES, max: 5 },
+        // This may ask another service about the new password.
+        "/reset-password": { window: 10 * MINUTES, max: 10 },
       },
     },
     advanced: {
@@ -398,6 +507,19 @@ export async function createAuth(given: AuthOptions) {
     async userId(headers: Headers): Promise<string | null> {
       const user = (await auth.api.getSession({ headers }))?.user.id;
       return user && !isBlocked(user) ? user : null;
+    },
+    /** Null when nobody is signed in. */
+    async facts(headers: Headers): Promise<AccountFacts | null> {
+      const found = await auth.api.getSession({ headers });
+      if (!found || isBlocked(found.user.id)) return null;
+      const { id } = found.user;
+      const elsewhere = db.prepare(`SELECT count(*) AS n FROM "session" WHERE "userId" = ? AND "id" != ? AND "expiresAt" > ?`);
+      return {
+        password: Boolean(passwordOf(id)),
+        github: db.prepare(`SELECT 1 FROM "account" WHERE "userId" = ? AND "providerId" = 'github'`).get(id) !== undefined,
+        elsewhere: Number(elsewhere.get(id, found.session.id, new Date().toISOString())!.n),
+        mail: Boolean(sendMail),
+      };
     },
     isAdmin: (email: string) => admins.includes(email.toLowerCase()),
     hasAdmins: admins.length > 0,

@@ -30,6 +30,9 @@ export const listFrom = (text = "") =>
     .map((item) => item.toLowerCase())
     .filter(Boolean);
 
+/** A setting that is on unless it says off. Null when it says something else. */
+export const isOn = (text = "") => ({ "": true, on: true, off: false })[text.trim().toLowerCase()] ?? null;
+
 const isThisComputer = (host: string) => /^(?:localhost|.+\.localhost|127(?:\.\d+){3}|\[?::1\]?)$/i.test(host);
 const isAddress = (text: string) => /^(?:[^<>]*<[^\s@<>]+@[^\s@<>]+>|[^\s@<>]+@[^\s@<>]+)$/.test(text.trim());
 const MOST_PROXIES = 5;
@@ -85,6 +88,8 @@ export function readSettings(env: NodeJS.ProcessEnv) {
   if (MESSAGES_TO && !isAddress(MESSAGES_TO)) problems.push("MESSAGES_TO must be an email address.");
   const httpsDays = Number(env.HTTPS_DAYS || 1);
   if (!Number.isInteger(httpsDays) || httpsDays < 0 || httpsDays > 730) problems.push("HTTPS_DAYS must be a whole number from 0 to 730.");
+  const checkLeaks = isOn(env.CHECK_LEAKED_PASSWORDS);
+  if (checkLeaks === null) problems.push("CHECK_LEAKED_PASSWORDS must be on or off.");
   const admins = listFrom(env.ADMIN_EMAILS);
   if (!admins.every((email) => /^[^\s@<>]+@[^\s@<>]+$/.test(email))) problems.push("ADMIN_EMAILS must be email addresses, with commas between them.");
   const storage = check(() => storageFrom(env));
@@ -103,6 +108,7 @@ export function readSettings(env: NodeJS.ProcessEnv) {
   return {
     problems: null,
     warnings,
+    checkLeaks: Boolean(checkLeaks),
     mail: SMTP_URL ? { url: SMTP_URL, from: MAIL_FROM! } : undefined,
     options: {
       database: storage.database,

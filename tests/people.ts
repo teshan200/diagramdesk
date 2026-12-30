@@ -6,12 +6,12 @@ let count = 0;
 export const newEmail = () => `person${process.pid}-${Date.now()}-${count++}@example.org`;
 
 /** The link in the newest message to this address. */
-export async function mailedLink(page: Page, email: string): Promise<string> {
+export async function mailedLink(page: Page, email: string, about = /./): Promise<string> {
   let found = "";
   await expect
     .poll(async () => {
-      const mails: { to: string; text: string }[] = await (await page.request.get(`${SITE}/api/outbox`)).json();
-      found = /https?:\S+\/api\/auth\/\S+/.exec(mails.findLast((mail) => mail.to === email)?.text ?? "")?.[0] ?? "";
+      const mails: { to: string; subject: string; text: string }[] = await (await page.request.get(`${SITE}/api/outbox`)).json();
+      found = /https?:\S+\/api\/auth\/\S+/.exec(mails.findLast((mail) => mail.to === email && about.test(mail.subject))?.text ?? "")?.[0] ?? "";
       return found;
     })
     .not.toBe("");
@@ -48,6 +48,14 @@ export async function person(browser: Browser, failures: string[], { account = t
   if (account) await signUp(page);
   return page;
 }
+
+/** Saves a diagram to the account without opening the editor. */
+export async function saveSheet(page: Page, name: string, source: string): Promise<string> {
+  const answer = await page.request.post(`${SITE}/api/sheets`, { headers: { Origin: SITE }, data: { name, source } });
+  expect(answer.ok()).toBe(true);
+  return (await answer.json()).sheet.id;
+}
+
 export const openSheet = async (page: Page, url = "/edit/") => {
   await page.goto(url);
   await expect(page.locator(".drawing svg")).toBeVisible({ timeout: 15_000 });

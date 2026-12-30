@@ -12,6 +12,8 @@ interface About {
   backupDays: number;
   form: boolean;
   reports: boolean;
+  /** New passwords are looked up in a list of leaked ones. */
+  checksLeaks: boolean;
 }
 interface Ways {
   email: boolean;
@@ -60,7 +62,7 @@ function WithoutServer() {
 }
 
 function WithServer({ about, ways }: { about: About; ways: Ways }) {
-  const { operator, contact, backupDays, form, reports } = about;
+  const { operator, contact, backupDays, form, reports, checksLeaks } = about;
   return (
     <>
       <p>
@@ -105,11 +107,22 @@ function WithServer({ about, ways }: { about: About; ways: Ways }) {
         <h3 id="with">With an account</h3>
         <dl className="kept">
           <Kept what="Email address">
-            For signing in{ways.email && ", confirming your account and choosing a new password"}. Kept until you delete your
-            account. People you share with never see it, but whoever runs this site can.
+            For signing in{ways.email && ", confirming your account, choosing a new password and telling you when one of these changes"}.
+            Kept until you {ways.email && "change it or "}delete your account. People you share with never see it, but whoever runs
+            this site can.
           </Kept>
           {ways.email && (
-            <Kept what="Password">Kept in scrambled form only. Nobody can read it back, including whoever runs this site.</Kept>
+            <Kept what="Password">
+              Kept in scrambled form only. Nobody can read it back, including whoever runs this site.
+              {checksLeaks && (
+                <>
+                  {" "}
+                  When you choose one, this site asks <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> whether
+                  it is known from a leak. It sends 5 of the 40 characters of another scrambled form, which many passwords share,
+                  and nothing about you.
+                </>
+              )}
+            </Kept>
           )}
           {ways.github && (
             <Kept what="GitHub account number">
@@ -156,10 +169,10 @@ function WithServer({ about, ways }: { about: About; ways: Ways }) {
       </section>
 
       <section aria-labelledby="delete">
-        <h3 id="delete">Deleting</h3>
+        <h3 id="delete">Taking a copy, and deleting</h3>
         <p>
-          You can delete a diagram, or your whole account, under <a href={`${BASE}account/`}>My diagrams</a>. It is gone from
-          the site at once, with its history.
+          Under <a href={`${BASE}account/`}>My diagrams</a> you can download every diagram you own in one file. You can also delete
+          a diagram there, or your whole account. It is gone from the site at once, with its history.
           {backupDays > 0 && ` Backup copies are kept for about ${backupDays} days, and then it is gone from those too.`}
         </p>
         <p>
