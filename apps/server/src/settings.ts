@@ -83,6 +83,8 @@ export function readSettings(env: NodeJS.ProcessEnv) {
   if (SMTP_URL && !MAIL_FROM) problems.push("SMTP_URL is set, so MAIL_FROM is needed too.");
   if (MAIL_FROM && !isAddress(MAIL_FROM)) problems.push("MAIL_FROM must be an email address, such as Diagram Desk <hello@example.com>");
   if (MESSAGES_TO && !isAddress(MESSAGES_TO)) problems.push("MESSAGES_TO must be an email address.");
+  const httpsDays = Number(env.HTTPS_DAYS || 1);
+  if (!Number.isInteger(httpsDays) || httpsDays < 0 || httpsDays > 730) problems.push("HTTPS_DAYS must be a whole number from 0 to 730.");
   const admins = listFrom(env.ADMIN_EMAILS);
   if (!admins.every((email) => /^[^\s@<>]+@[^\s@<>]+$/.test(email))) problems.push("ADMIN_EMAILS must be email addresses, with commas between them.");
   const storage = check(() => storageFrom(env));
@@ -110,6 +112,7 @@ export function readSettings(env: NodeJS.ProcessEnv) {
       port,
       url: parsed?.origin,
       proxies,
+      httpsDays,
       secret: AUTH_SECRET || undefined,
       admins,
       github: githubFrom(env),

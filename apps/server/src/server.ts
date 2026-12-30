@@ -26,6 +26,10 @@ export interface ServerOptions extends Partial<Pick<AuthOptions, "sendMail" | "a
   limits?: Partial<Limits>;
   /** How many proxies are in front of this server. */
   proxies?: number;
+  /** How many days browsers insist on HTTPS after a visit. */
+  httpsDays?: number;
+  /** Hears one line about each request. */
+  log?: (line: string) => void;
   /** Copies the database once a day. */
   backups?: BackupOptions;
   /** Who runs this copy, and how to reach them. Shown on the privacy page. */
@@ -115,6 +119,8 @@ export async function startServer(options: ServerOptions) {
     view: view && existsSync(view) ? readFileSync(view, "utf8") : undefined,
     limits,
     proxies,
+    httpsDays: options.httpsDays,
+    log: options.log,
   });
   const server = await new Promise<Server>((resolve, reject) => {
     const starting = serve({ fetch: app.fetch, port, hostname: host }, () => resolve(starting)) as Server;

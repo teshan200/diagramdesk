@@ -1,12 +1,13 @@
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { serveStatic } from "@hono/node-server/serve-static";
-import { Hono, type Context } from "hono";
+import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { streamSSE } from "hono/streaming";
 import { createAdmin } from "./admin.ts";
 import { ADDRESS_HEADER, type Auth } from "./auth.ts";
 import { createConnector } from "./connector.ts";
 import { RateLimit } from "./limits.ts";
+import { requestLine } from "./request-log.ts";
 import type { Mail, SendMail } from "./mail.ts";
 import { again } from "./moderate.ts";
 import { MAX_SHEETS, StoreFull, type Access, type Role, type SharedSheet, type SheetStore } from "./store.ts";
@@ -59,6 +60,10 @@ interface Options {
   limits?: Partial<Limits>;
   /** How many proxies are in front, each adding to X-Forwarded-For. */
   proxies?: number;
+  /** How many days browsers insist on HTTPS after a visit. Only used when the address is https://. */
+  httpsDays?: number;
+  /** Hears one line about each request. */
+  log?: (line: string) => void;
 }
 
 type News = { event: "sheet"; sheet: SharedSheet } | { event: "removed"; message: string } | { event: "people"; count: number };
@@ -81,9 +86,12 @@ const CONTENT_POLICY = [
   "frame-ancestors 'none'",
 ].join("; ");
 
+/** Things this site never uses, so nothing on a page can ask for them. */
+const UNUSED = ["camera", "microphone", "geolocation", "payment", "usb"].map((name) => `${name}=()`).join(", ");
+
 const DELETED: News = { event: "removed", message: "This sheet was deleted." };
 
-export function createApp({ store, auth, url, outbox, about, messages, freeSpace, site, view, limits: custom, proxies = 0 }: Options) {
+export function createApp({ store, auth, url, outbox, about, messages, freeSpace, site, view, limits: custom, proxies = 0, httpsDays = 1, log }: Options) {
   const limits = { ...defaultLimits, ...custom };
   const creates = new RateLimit(limits.create);
   const saves = new RateLimit(limits.save);
@@ -145,8 +153,20 @@ export function createApp({ store, auth, url, outbox, about, messages, freeSpace
 
   const app = new Hono();
 
+  if (log) {
+    app.use(async (c, next) => {
+      const start = performance.now();
+      await next();
+      // A monitor asks every minute. Only a bad answer is news.
+      if (c.req.path === "/api/health" && c.res.ok) return;
+      log(requestLine(new Date(), c.req.method, c.req.path, c.res.status, performance.now() - start));
+    });
+  }
+  const insist = url.startsWith("https://") && httpsDays > 0 ? `max-age=${httpsDays * 24 * 60 * 60}` : null;
   app.use(async (c, next) => {
     await next();
+    if (insist) c.header("Strict-Transport-Security", insist);
+    c.header("Permissions-Policy", UNUSED);
     c.header("Content-Security-Policy", CONTENT_POLICY);
     c.header("Referrer-Policy", "no-referrer");
     c.header("X-Content-Type-Options", "nosniff");
@@ -179,14 +199,24 @@ export function createApp({ store, auth, url, outbox, about, messages, freeSpace
   // Escaped text can take more room than the 100 KB it stands for.
   api.use(bodyLimit({ maxSize: 6 * MAX_SOURCE_BYTES, onError: refuseFlood }));
 
-  api.get("/health", (c) => c.json({ ok: true }));
+  const within = (limit: RateLimit): MiddlewareHandler => async (c, next) => (limit.allow(addressOf(c)) ? next() : tooMany(c));
+
+  api.get("/health", within(reads), (c) => {
+    try {
+      store.check();
+      return c.json({ ok: true });
+    } catch (error) {
+      console.error("The database does not answer:", (error as Error).message);
+      return c.json({ ok: false }, 503);
+    }
+  });
 
   api.get("/options", (c) => c.json(auth.ways));
   api.get("/about", (c) => c.json({ ...(about ?? { operator: null, contact: null, backupDays: 0 }), form: Boolean(messages), reports: Boolean(messages) || auth.hasAdmins }));
   if (outbox) api.get("/outbox", (c) => c.json(outbox));
 
   if (messages || auth.hasAdmins) {
-    api.post("/messages", async (c) => {
+    api.post("/messages", within(reads), async (c) => {
       const body = ((await c.req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
       const text = (key: string) => (typeof body[key] === "string" ? (body[key] as string).trim() : "");
       const message = text("message").replace(/\r\n?/g, "\n");
@@ -237,11 +267,11 @@ export function createApp({ store, auth, url, outbox, about, messages, freeSpace
   };
   api.on(["GET", "POST"], "/auth/*", toAuth);
 
-  api.get("/apps", async (c) => {
+  api.get("/apps", within(reads), async (c) => {
     const user = await userOf(c);
     return user ? c.json({ apps: auth.connectedApps(user) }) : signInFirst(c);
   });
-  api.post("/apps/disconnect", async (c) => {
+  api.post("/apps/disconnect", within(saves), async (c) => {
     const user = await userOf(c);
     if (!user) return signInFirst(c);
     const body = (await c.req.json().catch(() => null)) as { id?: unknown } | null;
@@ -336,10 +366,10 @@ export function createApp({ store, auth, url, outbox, about, messages, freeSpace
   });
 
   /** Joining is the only step where an edit key is checked, so guesses are counted here. */
-  api.post("/sheets/:id/join", async (c) => {
+  api.post("/sheets/:id/join", within(saves), async (c) => {
     const address = addressOf(c);
     if (wrongKeys.isSpent(address)) return tooMany(c);
-    const id = c.req.param("id");
+    const id = c.req.param("id")!;
     const user = await userOf(c);
     if (!user) return signInFirst(c);
     if (!store.access(id, user)) return notFound(c);
@@ -356,11 +386,12 @@ export function createApp({ store, auth, url, outbox, about, messages, freeSpace
     return c.json({ sheet: store.get(id), access: store.access(id, user) });
   });
 
-  api.post("/sheets/:id/leave", async (c) => {
+  api.post("/sheets/:id/leave", within(saves), async (c) => {
+    const id = c.req.param("id")!;
     const user = await userOf(c);
     if (!user) return signInFirst(c);
-    store.leave(c.req.param("id"), user);
-    recheck(c.req.param("id"));
+    store.leave(id, user);
+    recheck(id);
     return c.json({ ok: true });
   });
 
@@ -375,8 +406,8 @@ export function createApp({ store, auth, url, outbox, about, messages, freeSpace
     return c.json({ access: store.access(id, user) });
   };
 
-  api.post("/sheets/:id/links", async (c) => {
-    const id = c.req.param("id");
+  api.post("/sheets/:id/links", within(saves), async (c) => {
+    const id = c.req.param("id")!;
     const body = (await c.req.json().catch(() => null)) as { public?: unknown; edit?: unknown } | null;
     if (typeof body?.public !== "boolean" && typeof body?.edit !== "boolean") {
       return fail(c, 400, "Send public or edit, as true or false.");
@@ -392,8 +423,8 @@ export function createApp({ store, auth, url, outbox, about, messages, freeSpace
     });
   });
 
-  api.delete("/sheets/:id", (c) => {
-    const id = c.req.param("id");
+  api.delete("/sheets/:id", within(saves), (c) => {
+    const id = c.req.param("id")!;
     return asOwner(c, id, () => {
       store.remove(id);
       tell(id, DELETED);
@@ -467,7 +498,7 @@ export function createApp({ store, auth, url, outbox, about, messages, freeSpace
     for (const id of watchers.keys()) recheck(id);
   };
   if (auth.hasAdmins) {
-    api.use("/admin/*", async (c, next) => (reads.allow(addressOf(c)) ? next() : tooMany(c)));
+    api.use("/admin/*", within(reads));
     api.route("/admin", createAdmin({ store, auth, freeSpace, onChange: recheckAll }));
   }
   api.all("*", (c) => fail(c, 404, "There is nothing at this address."));
@@ -492,11 +523,17 @@ export function createApp({ store, auth, url, outbox, about, messages, freeSpace
   });
 
   if (site) {
-    app.get("/s/:id", serveStatic({ root: site, rewriteRequestPath: () => "/edit/index.html" }));
+    // Pages name the built files they need, so an old page would ask for files that are gone.
+    const checkAgain = (path: string, c: Context) => {
+      if (/\.html(?:\.\w+)?$/.test(path)) c.header("Cache-Control", "no-cache");
+    };
+    app.get("/s/:id", serveStatic({ root: site, precompressed: true, onFound: checkAgain, rewriteRequestPath: () => "/edit/index.html" }));
     app.use(
       serveStatic({
         root: site,
+        precompressed: true,
         onFound: (path, c) => {
+          checkAgain(path, c);
           // Built files carry a hash of their contents in their name.
           if (/[\\/]assets[\\/]/.test(path)) c.header("Cache-Control", "public, max-age=31536000, immutable");
         },

@@ -498,6 +498,11 @@ export class SheetStore {
     this.db.prepare("DELETE FROM reports WHERE sheet_id = ?").run(id);
   }
 
+  /** Throws when the database cannot be read. */
+  check() {
+    this.db.prepare("SELECT id FROM sheets LIMIT 1").get();
+  }
+
   dropOldNotes(now = this.#now()) {
     this.db.prepare("DELETE FROM reports WHERE at < ?").run(now - REPORT_DAYS * 24 * 60 * MINUTE);
     this.db.prepare("DELETE FROM notes WHERE at < ?").run(now - NOTE_DAYS * 24 * 60 * MINUTE);

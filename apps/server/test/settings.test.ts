@@ -40,6 +40,7 @@ describe("settings", () => {
     [{ SMTP_URL: "smtps://mail.example.com", MAIL_FROM: "Diagram Desk" }, "MAIL_FROM must be"],
     [{ ADMIN_EMAILS: "me@example.org, boss" }, "ADMIN_EMAILS must be"],
     [{ MESSAGES_TO: "me" }, "MESSAGES_TO must be"],
+    [{ HTTPS_DAYS: "forever" }, "HTTPS_DAYS must be"],
     [{ BACKUP_DAYS: "some" }, "BACKUP_DAYS must be"],
     [{ ACCOUNT_MB: "0" }, "ACCOUNT_MB must be"],
   ])("%j is refused", (env, message) => {

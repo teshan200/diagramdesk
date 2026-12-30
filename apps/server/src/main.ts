@@ -21,6 +21,7 @@ const server = await startServer({
   ...options,
   sendMail: mail && smtp(mail.url, mail.from),
   site,
+  log: console.log,
   view: fromRoot("apps/server/dist/view.js"),
 });
 console.log(`Diagram Desk is at ${server.url}`);

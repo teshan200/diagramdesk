@@ -83,7 +83,8 @@ function WithServer({ about, ways }: { about: About; ways: Ways }) {
         {inThisBrowser}
         <p>
           There are no ads, no visitor statistics and no cookies until you sign in. The server uses your IP address to slow down
-          abuse. It holds the address in memory for a few minutes and does not save it. The company that hosts the server may
+          abuse. It only holds the address in memory and never saves it. Its log
+          notes when a request came, what kind it was and how it went, but not who made it or for which diagram. The company that hosts the server may
           keep its own records of visits.
         </p>
         {form && (

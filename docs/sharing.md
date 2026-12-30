@@ -80,9 +80,14 @@ npm start
 | `MESSAGES_TO` | none | Where the contact form sends messages. Never shown. The form needs `SMTP_URL` too, and is left out without them |
 | `BACKUP_DIR` | `backups` beside the database | Where backups go. Relative paths start at the project folder |
 | `BACKUP_DAYS` | `14` | How long backups are kept. `0` turns them off |
+| `HTTPS_DAYS` | `1` | After a visit, browsers refuse to open the site without HTTPS for this many days. Set it to `365` once HTTPS has worked for a few weeks. `0` turns it off |
 | `TRUST_PROXY` | `0` | How many proxies visitors pass before they reach the server, such as `1` for Caddy, or `2` for Cloudflare and then Caddy |
 
 Put it behind a proxy with HTTPS before other people use it, and make sure nobody can reach the server or an inner proxy directly. Limits count visitors by the address the proxies report in `X-Forwarded-For`, so with a wrong `TRUST_PROXY` all visitors share one limit, or can get around it. The server warns when the number does not seem to fit.
+
+`npm run build` makes compressed copies of large files, and the server sends those, so the proxy does not need to compress anything. If yours does, leave out `text/event-stream`, or live updates may arrive late.
+
+The server prints one line per request with the time, the kind of address, the result and how long it took. Addresses of visitors, emails, diagram ids and keys are left out. For monitoring, ask `/api/health`: it answers 200 when the server can read its database, and 503 when it cannot. Requests to it are only logged when they fail.
 
 Run only one process per database, since live updates are passed on in memory. Keep the `auth-secret` file beside the database private, and back it up with the database.
 
